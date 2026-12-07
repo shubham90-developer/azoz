@@ -1,0 +1,242 @@
+@import url("https://fonts.googleapis.com/css2?family=Jura:wght@300..700&family=Montserrat:ital,wght@0,100..900;1,100..900&family=Nunito+Sans:ital,opsz,wght@0,6..12,200..1000;1,6..12,200..1000&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Play:wght@400;700&display=swap");
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-montserrat), sans-serif;
+}
+
+.container {
+  width: 95%;
+  margin: auto;
+}
+/*
+.slick-slide > div{
+  margin: 0 2px;
+}
+*/
+
+body {
+  font-family: var(--font-montserrat), sans-serif;
+}
+
+.swiper-button-prev svg,
+.swiper-button-next svg {
+  width: 14px !important;
+  height: 14px !important;
+  color: #111827 !important;
+}
+
+.swiper-button-prev,
+.swiper-button-next {
+  width: 28px !important;
+  height: 28px !important;
+  background: #fff8f8 !important;
+  border-radius: 9999px;
+}
+/* ===========================================
+   THEME BUTTON
+=========================================== */
+
+.th-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+
+  min-width: 170px;
+
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  text-decoration: none;
+
+  transition: all 0.35s ease;
+}
+
+.th-btn span {
+  position: relative;
+  z-index: 5;
+}
+
+/* LEFT & RIGHT DIAMONDS */
+
+.th-btn::before,
+.th-btn::after {
+  content: "";
+  position: absolute;
+
+  width: 22px;
+  height: 22px;
+
+  background: #000;
+
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+
+  z-index: -1;
+}
+
+.th-btn::before {
+  left: -25px;
+}
+
+.th-btn::after {
+  right: -25px;
+}
+
+/* Hover */
+
+.th-btn:hover {
+  color: #fff;
+}
+
+.th-btn:hover::before {
+  animation: criss-cross-left 0.75s forwards;
+}
+
+.th-btn:hover::after {
+  animation: criss-cross-right 0.75s forwards;
+}
+
+/* LEFT */
+
+@keyframes criss-cross-left {
+  0% {
+    left: -25px;
+    width: 22px;
+    height: 22px;
+  }
+
+  50% {
+    left: 50%;
+    width: 22px;
+    height: 22px;
+  }
+
+  100% {
+    left: 50%;
+    width: 420px;
+    height: 420px;
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+}
+
+/* RIGHT */
+
+@keyframes criss-cross-right {
+  0% {
+    right: -25px;
+    width: 22px;
+    height: 22px;
+  }
+
+  50% {
+    right: 50%;
+    width: 22px;
+    height: 22px;
+  }
+
+  100% {
+    right: 50%;
+    width: 420px;
+    height: 420px;
+    transform: translate(50%, -50%) rotate(45deg);
+  }
+}
+
+@keyframes criss-cross-right {
+  0% {
+    right: -20px;
+  }
+  50% {
+    right: 50%;
+    width: 20px;
+    height: 20px;
+  }
+  100% {
+    right: 50%;
+    width: 450px;
+    height: 450px;
+  }
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  animation: marquee 20s linear infinite;
+}
+
+.title-font {
+  font-family: var(--main-head-font) !important;
+}
+
+/* globals.css */
+
+::-webkit-scrollbar {
+  display: none;
+}
+
+.hide-scrollbar {
+  -ms-overflow-style: none; /* IE & Edge */
+  scrollbar-width: none; /* Firefox */
+}
+.marquee-left,
+.marquee-right {
+  will-change: transform;
+  backface-visibility: hidden;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
+  animation-duration: 120s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.marquee-left {
+  animation-name: marquee-left;
+}
+.marquee-right {
+  animation-name: marquee-right;
+}
+
+/* translate3d keeps the animation on the GPU */
+@keyframes marquee-left {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+@keyframes marquee-right {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-left,
+  .marquee-right {
+    animation: none;
+  }
+}
