@@ -11,7 +11,7 @@ const LANGS = [
 ] as const
 
 // Shows the English and Arabic value of one field, one under the other
-const Pair = ({ value, className = '', labelClass = '' }: { value: Localized; className?: string; labelClass?: string }) => (
+const Pair = ({ value, className = '' }: { value: Localized; className?: string }) => (
   <>
     <div className={className} dir="ltr" lang="en">
       {value.en}
@@ -90,85 +90,44 @@ const HomeBannerPage = () => {
         <div className="col-lg-7">
           <div className="card">
             <div className="card-body">
+              <Label>Eyebrow</Label>
+              <Pair value={banner.eyebrow} className="small" />
+
               <Label>Heading</Label>
-              <div className="fw-bold fs-4" dir="ltr">
-                <span className="text-success">{banner.titleHighlight.en}</span> {banner.titleRest.en}
+              <div className="fw-bold fs-4" dir="ltr" lang="en">
+                {banner.titleStart.en} <span className="text-primary">{banner.titleHighlight.en}</span> {banner.titleEnd.en}
               </div>
               <div className="fw-bold fs-4 mb-2" dir="rtl" lang="ar">
-                <span className="text-success">{banner.titleHighlight.ar}</span> {banner.titleRest.ar}
+                {banner.titleStart.ar} <span className="text-primary">{banner.titleHighlight.ar}</span> {banner.titleEnd.ar}
               </div>
 
-              <Label>Established year</Label>
-              <Pair value={banner.establishmentYear} className="small" />
+              <Label>Description</Label>
+              <Pair value={banner.description} className="mb-2" />
 
-              <Label>Intro</Label>
-              <Pair value={banner.intro} className="mb-2" />
-
-              <Label>Speak label</Label>
-              <Pair value={banner.speakLabel} className="small" />
-
-              <Label>Buttons</Label>
-              <div className="row g-2">
-                {[
-                  { title: 'Primary button', cta: banner.primaryCta },
-                  { title: 'Secondary button', cta: banner.secondaryCta },
-                ].map(({ title, cta }) => (
-                  <div className="col-md-6" key={title}>
-                    <div className="border rounded p-2 h-100 small">
-                      <div className="fw-semibold mb-1">
-                        {title} <span className="text-muted">({cta.variant})</span>
-                      </div>
-                      <Pair value={cta.label} />
-                      <div className="text-muted mt-1">
-                        EN link: {cta.href.en} · AR link: {cta.href.ar}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <Label>Tax agency card</Label>
+              <Label>Button</Label>
               <div className="border rounded p-2 small">
-                <div className="fw-semibold">{banner.ftaCard.line1.en}</div>
-                <div className="text-muted">{banner.ftaCard.line2.en}</div>
-                <div className="text-muted">{banner.ftaCard.licenseNumber.en}</div>
-                <hr />
-                <div className="fw-semibold" dir="rtl" lang="ar">
-                  {banner.ftaCard.line1.ar}
-                </div>
-                <div className="text-muted" dir="rtl" lang="ar">
-                  {banner.ftaCard.line2.ar}
-                </div>
-                <div className="text-muted" dir="rtl" lang="ar">
-                  {banner.ftaCard.licenseNumber.ar}
+                <Pair value={banner.cta.label} className="fw-semibold" />
+                <div className="text-muted mt-1">
+                  EN link: {banner.cta.href.en} · AR link: {banner.cta.href.ar}
                 </div>
               </div>
 
-              <Label>Partner card</Label>
-              <div className="border rounded p-2 small">
-                <Pair value={banner.partnerCard.title} className="fw-semibold" />
-                <Pair value={banner.partnerCard.subtitle} className="text-muted" />
-              </div>
+              <Label>Side note</Label>
+              <Pair value={banner.sideNote} className="small" />
 
-              <Label>Experience card</Label>
-              <div className="border rounded p-2 small">
-                <Pair value={banner.experienceCard.value} className="fw-semibold" />
-                <Pair value={banner.experienceCard.label} className="text-muted" />
-                <Pair value={banner.experienceCard.tagline} className="text-muted" />
-              </div>
-
-              <Label>Reviews</Label>
-              {banner.reviewRatings.map((r, i) => (
-                <div className="border rounded p-2 small mb-2" key={`${r.platform}-${i}`}>
-                  <div className="fw-semibold mb-1">
-                    {r.platform} · {r.score} <span className="text-warning">★★★★★</span>
-                  </div>
-                  <Pair value={r.label} className="text-muted" />
+              <Label>Stats</Label>
+              {banner.stats.map((s, i) => (
+                <div className="border rounded p-2 small mb-2" key={i}>
+                  <Pair value={s.value} className="fw-semibold" />
+                  <Pair value={s.label} className="text-muted" />
                 </div>
               ))}
 
-              <Label>Trust note</Label>
-              <Pair value={banner.trustedNote} className="small" />
+              <Label>Vertical text</Label>
+              <Pair value={banner.verticalText} className="small" />
+
+              <Label>Slide order</Label>
+              <div className="small">{banner.order}</div>
             </div>
           </div>
         </div>
@@ -179,7 +138,6 @@ const HomeBannerPage = () => {
             <div className="card-body">
               <Label>Media</Label>
               <MediaGroup title="Background image" kind="image" media={banner.bgImages} />
-              <MediaGroup title="Video poster" kind="image" media={banner.posterImage} />
               <MediaGroup title="Background video" kind="video" media={banner.bgVideos} />
             </div>
           </div>

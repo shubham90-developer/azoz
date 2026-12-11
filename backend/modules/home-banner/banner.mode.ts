@@ -23,49 +23,13 @@ const ctaSchema = new Schema(
   {
     label: localizedString,
     href: localizedString,
-    variant: {
-      type: String,
-      enum: ["primary", "secondary"],
-      required: true,
-    },
   },
   { _id: false },
 );
 
-const ftaCardSchema = new Schema(
-  {
-    line1: localizedString,
-    line2: localizedString,
-    licenseNumber: localizedString,
-  },
-  { _id: false },
-);
-
-const partnerCardSchema = new Schema(
-  {
-    title: localizedString,
-    subtitle: localizedString,
-  },
-  { _id: false },
-);
-
-const experienceCardSchema = new Schema(
+const statSchema = new Schema(
   {
     value: localizedString,
-    label: localizedString,
-    tagline: localizedString,
-  },
-  { _id: false },
-);
-
-const reviewRatingSchema = new Schema(
-  {
-    platform: {
-      type: String,
-      enum: ["google", "trustpilot"],
-      required: true,
-    },
-    score: { type: Number, required: true, min: 0, max: 5 },
     label: localizedString,
   },
   { _id: false },
@@ -73,26 +37,24 @@ const reviewRatingSchema = new Schema(
 
 const bannerSchema = new Schema<IBanner>(
   {
-    establishmentYear: localizedString,
+    eyebrow: localizedString,
 
+    titleStart: localizedString,
     titleHighlight: localizedString,
-    titleRest: localizedString,
-    intro: localizedString,
-    speakLabel: localizedString,
+    titleEnd: localizedString,
 
-    primaryCta: { type: ctaSchema, required: true },
-    secondaryCta: { type: ctaSchema, required: true },
+    description: localizedString,
+    cta: { type: ctaSchema, required: true },
+    sideNote: localizedString,
 
-    ftaCard: { type: ftaCardSchema, required: true },
-    partnerCard: { type: partnerCardSchema, required: true },
-    experienceCard: { type: experienceCardSchema, required: true },
-    reviewRatings: { type: [reviewRatingSchema], default: [] },
+    stats: { type: [statSchema], default: [] },
 
-    trustedNote: localizedString,
+    verticalText: localizedString,
+
+    order: { type: Number, default: 0 },
 
     bgImages: localizedMedia,
     bgVideos: localizedMedia,
-    posterImage: localizedMedia,
   },
   { timestamps: true },
 );

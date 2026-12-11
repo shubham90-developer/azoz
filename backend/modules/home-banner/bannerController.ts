@@ -16,12 +16,6 @@ const MEDIA = [
     fields: { en: "bgImagesEn", ar: "bgImagesAr" },
   },
   {
-    key: "posterImage",
-    type: "image",
-    folder: "audit-website/banner/images",
-    fields: { en: "posterImageEn", ar: "posterImageAr" },
-  },
-  {
     key: "bgVideos",
     type: "video",
     folder: "audit-website/banner/videos",
@@ -30,73 +24,63 @@ const MEDIA = [
 ] as const;
 
 // Default content used when the collection is empty.
-// Values come from the original hardcoded component. Media starts empty,
+// Values come from the current hero section. Media starts empty,
 // so upload real images and videos through PATCH.
 const DEFAULT_BANNER: BannerTextData = {
-  establishmentYear: { en: "Established 1999", ar: "تأسست عام 1999" },
-
-  titleHighlight: { en: "Expert Advice", ar: "نصائح الخبراء" },
-  titleRest: { en: "to Help You Grow", ar: "لمساعدتك على النمو" },
-  intro: {
-    en: "Independent audit, accounting and tax services for businesses across the UAE, from an Emirati firm with more than 25 years of experience.",
-    ar: "خدمات تدقيق ومحاسبة وضرائب مستقلة للشركات في جميع أنحاء الإمارات، من شركة إماراتية تتمتع بخبرة تزيد عن 25 عامًا.",
-  },
-  speakLabel: {
-    en: "— Speak Directly with an Expert —",
-    ar: "— تحدّث مباشرة مع خبير —",
+  eyebrow: {
+    en: "Altharwaneya Interior Solutions",
+    ar: "الثروانية للحلول الداخلية",
   },
 
-  primaryCta: {
-    label: {
-      en: "Book Free 20-Min Call",
-      ar: "احجز مكالمة مجانية لمدة 20 دقيقة",
-    },
-    href: { en: "/contact", ar: "/ar/contact" },
-    variant: "primary",
+  titleStart: {
+    en: "Altharwaneya Interior Solutions",
+    ar: "الثروانية للحلول الداخلية",
   },
-  secondaryCta: {
-    label: { en: "Explore Tax Services", ar: "استكشف الخدمات الضريبية" },
-    href: { en: "/tax-services", ar: "/ar/tax-services" },
-    variant: "secondary",
+  titleHighlight: {
+    en: "Azoz Operable ,",
+    ar: "عزوز للجدران المتحركة ،",
+  },
+  titleEnd: { en: "Wall UAE", ar: "الإمارات" },
+
+  description: {
+    en: "Innovative acoustic walls and intelligent space management solutions across the UAE & GCC.",
+    ar: "جدران صوتية مبتكرة وحلول ذكية لإدارة المساحات في جميع أنحاء الإمارات ودول مجلس التعاون الخليجي.",
   },
 
-  ftaCard: {
-    line1: { en: "FTA Approved", ar: "وكالة ضريبية" },
-    line2: { en: "Tax Agency", ar: "معتمدة من الهيئة الاتحادية للضرائب" },
-    licenseNumber: { en: "No. 30008692", ar: "رقم 30008692" },
+  cta: {
+    label: { en: "Explore Our Services", ar: "اكتشف خدماتنا" },
+    href: { en: "/services", ar: "/ar/services" },
   },
-  partnerCard: {
-    title: { en: "Business Setup Partner", ar: "شريك تأسيس الأعمال" },
-    subtitle: { en: "for Dubai Free Zones", ar: "للمناطق الحرة في دبي" },
+
+  sideNote: {
+    en: "Innovative acoustic walls and intelligent space management.",
+    ar: "جدران صوتية مبتكرة وإدارة ذكية للمساحات.",
   },
-  experienceCard: {
-    value: { en: "25+ YEARS", ar: "+25 عامًا" },
-    label: { en: "of Experience", ar: "من الخبرة" },
-    tagline: { en: "You Can Count On", ar: "يمكنك الاعتماد عليها" },
-  },
-  reviewRatings: [
+
+  stats: [
     {
-      platform: "google",
-      score: 4.8,
-      label: {
-        en: "from 200+ Google Reviews",
-        ar: "من أكثر من 200 تقييم على Google",
-      },
+      value: { en: "1,000+", ar: "+1,000" },
+      label: { en: "Skilled Professionals", ar: "محترف ماهر" },
     },
     {
-      platform: "trustpilot",
-      score: 4.8,
+      value: { en: "3,100+", ar: "+3,100" },
+      label: { en: "Clients Served", ar: "عميل تمت خدمته" },
+    },
+    {
+      value: { en: "31+", ar: "+31" },
       label: {
-        en: "from 75+ Trustpilot Reviews",
-        ar: "من أكثر من 75 تقييمًا على Trustpilot",
+        en: "Years in Operable Wall",
+        ar: "عامًا في مجال الجدران المتحركة",
       },
     },
   ],
 
-  trustedNote: {
-    en: "Trusted by 1,000+ Businesses in the UAE and worldwide to stay compliant and find the best opportunities.",
-    ar: "يثق بنا أكثر من 1,000 شركة في الإمارات وحول العالم للحفاظ على الامتثال واغتنام أفضل الفرص.",
+  verticalText: {
+    en: "Altharwaneya Interior Solutions – Azoz Operable Wall UAE",
+    ar: "الثروانية للحلول الداخلية – عزوز للجدران المتحركة الإمارات",
   },
+
+  order: 0,
 };
 
 const emptyMedia = (): { en: IMedia[]; ar: IMedia[] } => ({ en: [], ar: [] });
@@ -110,7 +94,6 @@ const ensureDefaultBanner = async () => {
     ...DEFAULT_BANNER,
     bgImages: emptyMedia(),
     bgVideos: emptyMedia(),
-    posterImage: emptyMedia(),
   });
 };
 
@@ -173,7 +156,7 @@ export const getAllBanners = async (_req: Request, res: Response) => {
   try {
     await ensureDefaultBanner();
 
-    const banners = await Banner.find().sort({ createdAt: 1 });
+    const banners = await Banner.find().sort({ order: 1, createdAt: 1 });
     res
       .status(200)
       .json({ status: "success", results: banners.length, data: banners });

@@ -20,64 +20,41 @@ export interface ILocalizedMedia {
   ar: IMedia[];
 }
 
+// "EXPLORE OUR SERVICES" button
 export interface ICtaButton {
   label: ILocalizedString;
-  href: ILocalizedString; // localized in case the Arabic site uses different URLs
-  variant: "primary" | "secondary";
+  href: ILocalizedString; // localized in case the Arabic site uses /ar/... URLs
 }
 
-export interface IFtaCard {
-  line1: ILocalizedString; // "FTA Approved" / "وكالة ضريبية"
-  line2: ILocalizedString; // "Tax Agency" / "معتمدة من الهيئة الاتحادية للضرائب"
-  licenseNumber: ILocalizedString; // "No. 30008692" / "رقم 30008692"
-}
-
-export interface IPartnerCard {
-  title: ILocalizedString; // "Business Setup Partner"
-  subtitle: ILocalizedString; // "for Dubai Free Zones"
-}
-
-export interface IExperienceCard {
-  value: ILocalizedString; // "25+ YEARS" / "+25 عامًا"
-  label: ILocalizedString; // "of Experience" / "من الخبرة"
-  tagline: ILocalizedString; // "You Can Count On" / "يمكنك الاعتماد عليها"
-}
-
-export interface IReviewRating {
-  platform: "google" | "trustpilot"; // selects the icon on the frontend
-  score: number; // language-independent, e.g. 4.8
-  label: ILocalizedString; // "from 200+ Google Reviews" / "من أكثر من 200 تقييم على Google"
+// "1,000+" / "Skilled Professionals"
+export interface IBannerStat {
+  value: ILocalizedString; // localized so Arabic can use its own digits or "+" position
+  label: ILocalizedString;
 }
 
 // Text-only fields of a banner (no _id, timestamps, or media)
 export type BannerTextData = {
-  establishmentYear: ILocalizedString;
+  eyebrow: ILocalizedString; // small line above the title: "ALTHARWANEYA INTERIOR SOLUTIONS"
 
-  // New rich-text title
-  title?: ILocalizedString;
+  // Title is split in three so the middle part can be highlighted
+  titleStart: ILocalizedString; // "Altharwaneya Interior Solutions"
+  titleHighlight: ILocalizedString; // "Azoz Operable ,"  (blue)
+  titleEnd: ILocalizedString; // "Wall UAE"
 
-  // Existing fields retained for compatibility
-  titleHighlight: ILocalizedString;
-  titleRest: ILocalizedString;
+  description: ILocalizedString; // paragraph under the title
+  cta: ICtaButton;
+  sideNote: ILocalizedString; // text next to the button
 
-  intro: ILocalizedString;
-  speakLabel: ILocalizedString;
+  stats: IBannerStat[];
 
-  primaryCta: ICtaButton;
-  secondaryCta: ICtaButton;
+  verticalText: ILocalizedString; // rotated text in the right-hand strip
 
-  ftaCard: IFtaCard;
-  partnerCard: IPartnerCard;
-  experienceCard: IExperienceCard;
-  reviewRatings: IReviewRating[];
-
-  trustedNote: ILocalizedString;
+  order: number; // slide position, lowest first
 };
 
 export interface IBanner extends Document, BannerTextData {
   bgImages: ILocalizedMedia;
   bgVideos: ILocalizedMedia;
-  posterImage: ILocalizedMedia;
 
   createdAt: Date;
   updatedAt: Date;

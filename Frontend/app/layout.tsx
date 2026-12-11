@@ -8,6 +8,7 @@ import WhatsApp from "./components/WhatsApp";
 import PrivacyModel from "./components/PrivacyModel";
 import Footer from "./components/Footer";
 import { Suspense } from "react";
+import StoreProvider from "@/store/storeProvider";
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -29,17 +30,19 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${montserrat.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
-        <TopBar />
+        <StoreProvider>
+          <TopBar />
 
-        <Suspense fallback={<div className="h-20" />}>
-          <Navbar />
-        </Suspense>
+          <Suspense fallback={<div className="h-20" />}>
+            <Navbar />
+          </Suspense>
 
-        <main className="flex-1">{children}</main>
+          <main className="flex-1">{children}</main>
 
-        <WhatsApp />
-        <PrivacyModel />
-        <Footer />
+          <WhatsApp />
+          <PrivacyModel />
+          <Footer />
+        </StoreProvider>
       </body>
     </html>
   );

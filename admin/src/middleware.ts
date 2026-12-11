@@ -22,8 +22,20 @@ const isExpired = (token: string): boolean => {
   }
 }
 
+// TEMPORARY: true = skip sign-in and go straight to the dashboard. Set to false to turn sign-in back on.
+// (Restart `next dev` after changing it.)
+const AUTH_DISABLED = true
+
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl
+
+  if (AUTH_DISABLED) {
+    // no sign-in: send / and the auth pages straight to the dashboard
+    if (pathname === '/' || pathname === SIGN_IN || PUBLIC_AUTH_PATHS.includes(pathname)) {
+      return NextResponse.redirect(new URL('/dashboard', request.url))
+    }
+    return NextResponse.next()
+  }
 
   const raw = request.cookies.get('token')?.value
   const token = raw ? decodeURIComponent(raw) : undefined

@@ -8,56 +8,34 @@ const localizedString = z.object({
 const ctaSchema = z.object({
   label: localizedString,
   href: localizedString,
-  variant: z.enum(["primary", "secondary"]),
 });
 
-const ftaCardSchema = z.object({
-  line1: localizedString,
-  line2: localizedString,
-  licenseNumber: localizedString,
-});
-
-const partnerCardSchema = z.object({
-  title: localizedString,
-  subtitle: localizedString,
-});
-
-const experienceCardSchema = z.object({
+const statSchema = z.object({
   value: localizedString,
-  label: localizedString,
-  tagline: localizedString,
-});
-
-const reviewRatingSchema = z.object({
-  platform: z.enum(["google", "trustpilot"]),
-  // Form-data sends numbers as strings, so coerce before checking the range
-  score: z.coerce
-    .number()
-    .min(0, "Score must be 0 or more")
-    .max(5, "Score must be 5 or less"),
   label: localizedString,
 });
 
 // Text fields only. Images/videos arrive as files, not in the body.
 export const createBannerSchema = z.object({
-  establishmentYear: localizedString,
+  eyebrow: localizedString,
 
+  titleStart: localizedString,
   titleHighlight: localizedString,
-  titleRest: localizedString,
-  intro: localizedString,
-  speakLabel: localizedString,
+  titleEnd: localizedString,
 
-  primaryCta: ctaSchema,
-  secondaryCta: ctaSchema,
+  description: localizedString,
+  cta: ctaSchema,
+  sideNote: localizedString,
 
-  ftaCard: ftaCardSchema,
-  partnerCard: partnerCardSchema,
-  experienceCard: experienceCardSchema,
-  reviewRatings: z
-    .array(reviewRatingSchema)
-    .min(1, "At least one review rating is required"),
+  stats: z
+    .array(statSchema)
+    .min(1, "At least one stat is required")
+    .max(6, "At most 6 stats are allowed"),
 
-  trustedNote: localizedString,
+  verticalText: localizedString,
+
+  // Form-data sends numbers as strings, so coerce first
+  order: z.coerce.number().int().min(0).optional(),
 });
 
 export const updateBannerSchema = createBannerSchema.partial().extend({

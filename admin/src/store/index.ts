@@ -36,10 +36,16 @@ import { enquiryApi } from './enquiryApi'
 import { contactContentApi } from './contactContentApi'
 import { legalPageApi } from './legalPageApi'
 import { siteSettingsApi } from './siteSettingsApi'
+import { trustedClientsApi } from './trustedClientsApi'
+import { homeAboutApi } from './homeAboutApi'
+import { workProcessApi } from './workProcessApi'
+import { homeFaqApi } from './homeFaqApi'
 
 export const store = configureStore({
   reducer: {
     auth: authSlice,
+    [homeFaqApi.reducerPath]: homeFaqApi.reducer,
+    [workProcessApi.reducerPath]: workProcessApi.reducer,
     [apiSlice.reducerPath]: apiSlice.reducer,
     [categoryApi.reducerPath]: categoryApi.reducer,
 
@@ -79,9 +85,13 @@ export const store = configureStore({
     [contactContentApi.reducerPath]: contactContentApi.reducer,
     [legalPageApi.reducerPath]: legalPageApi.reducer,
     [siteSettingsApi.reducerPath]: siteSettingsApi.reducer,
+    [trustedClientsApi.reducerPath]: trustedClientsApi.reducer,
+    [homeAboutApi.reducerPath]: homeAboutApi.reducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({ serializableCheck: false }).concat(
+      homeFaqApi.middleware,
+      workProcessApi.middleware,
       apiSlice.middleware,
       categoryApi.middleware,
       bannerApi.middleware,
@@ -115,6 +125,8 @@ export const store = configureStore({
       contactContentApi.middleware,
       legalPageApi.middleware,
       siteSettingsApi.middleware,
+      trustedClientsApi.middleware,
+      homeAboutApi.middleware,
     ),
 })
 

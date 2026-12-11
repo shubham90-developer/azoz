@@ -4,11 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FiArrowRight, FiShield } from "react-icons/fi";
-
+import { useGetBannersQuery, type Banner, type Lang } from "@/store/bannerApi";
+import { useLang } from "@/store/useLang";
 /* ----------------------------- Config ----------------------------- */
 
 const AUTOPLAY_MS = 6000;
 const STRIP_REM = 7; // width of a collapsed side strip on desktop (rem)
+const FALLBACK_IMAGE = "/img/home-banner/2.webp";
 
 type Slide = {
   id: string; // unique key for React
@@ -25,56 +27,43 @@ type Slide = {
   position: string;
 };
 
-// Replace the image paths with your own files in /public/img/home-banner/
-const SLIDES: Slide[] = [
-  {
-    id: "slide-1",
-    eyebrow: "ALTHARWANEYA INTERIOR SOLUTIONS",
-    label: "ALTHARWANEYA INTERIOR SOLUTIONS – AZOZ OPERABLE WALL UAE",
+// The site switches language without changing the URL, so a leading /ar is removed
+const cleanHref = (href: string) => href.replace(/^\/ar(?=\/|$)/, "") || "/";
+
+// Picks the banner text and image for the visitor's language
+const toSlide = (b: Banner, lang: Lang): Slide => {
+  const other: Lang = lang === "en" ? "ar" : "en";
+
+  return {
+    id: b._id,
+    eyebrow: b.eyebrow[lang],
+    label: b.verticalText[lang],
     headline: [
-      { text: "ALTHARWANEYA INTERIOR SOLUTIONS" },
-      { text: " AZOZ OPERABLE ,", accent: true },
-      { text: "WALL UAE" },
+      { text: b.titleStart[lang] },
+      { text: ` ${b.titleHighlight[lang]}`, accent: true },
+      { text: b.titleEnd[lang] },
     ],
-    description:
-      "Innovative acoustic walls and intelligent space management solutions across the UAE & GCC.",
-    cta: { text: "Explore Our Services", href: "/services" },
-    note: "Innovative acoustic walls and intelligent space management.",
-    stats: [
-      { value: "1,000+", label: "Skilled Professionals" },
-      { value: "3,100+", label: "Clients Served" },
-      { value: "31+", label: "Years in Operable Wall" },
-    ],
-    image: "/img/home-banner/2.webp",
+    description: b.description[lang],
+    cta: { text: b.cta.label[lang], href: cleanHref(b.cta.href[lang]) },
+    note: b.sideNote[lang],
+    stats: b.stats.map((s) => ({ value: s.value[lang], label: s.label[lang] })),
+    // use the other language's image if this one has none yet
+    image:
+      b.bgImages[lang][0]?.url ?? b.bgImages[other][0]?.url ?? FALLBACK_IMAGE,
     position: "60% center",
-  },
-  {
-    id: "slide-2",
-    eyebrow: "ALTHARWANEYA INTERIOR SOLUTIONS",
-    label: "ALTHARWANEYA INTERIOR SOLUTIONS – AZOZ OPERABLE WALL UAE",
-    headline: [
-      { text: "ALTHARWANEYA INTERIOR SOLUTIONS" },
-      { text: " AZOZ OPERABLE ,", accent: true },
-      { text: "WALL UAE" },
-    ],
-    description:
-      "Innovative acoustic walls and intelligent space management solutions across the UAE & GCC.",
-    cta: { text: "Explore Our Services", href: "/services" },
-    note: "Innovative acoustic walls and intelligent space management.",
-    stats: [
-      { value: "1,000+", label: "Skilled Professionals" },
-      { value: "3,100+", label: "Clients Served" },
-      { value: "31+", label: "Years in Operable Wall" },
-    ],
-    image: "/img/home-banner/2.webp",
-    position: "60% center",
-  },
-];
+  };
+};
 
 /* ----------------------------- Component ----------------------------- */
 
-const HomeBanner = () => {
-  const count = SLIDES.length;
+const BannerSlider = ({
+  slides,
+  isRtl,
+}: {
+  slides: Slide[];
+  isRtl: boolean;
+}) => {
+  const count = slides.length;
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false); // hover / focus
   const [userPaused] = useState(false); // play / pause button
@@ -119,13 +108,15 @@ const HomeBanner = () => {
     const dy = t.clientY - touch.current.y;
     touch.current = null;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
-      goTo(active + (dx < 0 ? 1 : -1));
+      goTo(active + (dx < 0 !== isRtl ? 1 : -1));
     }
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowRight") goTo(active + 1);
-    if (e.key === "ArrowLeft") goTo(active - 1);
+    const next = isRtl ? "ArrowLeft" : "ArrowRight";
+    const prev = isRtl ? "ArrowRight" : "ArrowLeft";
+    if (e.key === next) goTo(active + 1);
+    if (e.key === prev) goTo(active - 1);
   };
 
   // pause on mouse hover / keyboard focus (ignore touch so taps don't freeze it)
@@ -154,7 +145,7 @@ const HomeBanner = () => {
     >
       <style>{`@keyframes banner-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}`}</style>
 
-      {SLIDES.map((slide, i) => {
+      {slides.map((slide, i) => {
         const isActive = i === active;
         const Heading = i === 0 ? "h1" : "h2";
 
@@ -217,7 +208,7 @@ const HomeBanner = () => {
             )}
 
             {/* Slide content: top on mobile, vertically centred on desktop */}
-            <div className="absolute inset-y-0 left-0 flex w-full flex-col justify-start px-5 pt-6 sm:px-10 sm:pt-10 lg:w-(--bw) lg:justify-center lg:px-16 lg:pt-0 xl:px-20">
+            <div className="absolute inset-y-0 start-0 flex w-full flex-col justify-start px-5 pt-6 sm:px-10 sm:pt-10 lg:w-(--bw) lg:justify-center lg:px-16 lg:pt-0 xl:px-20">
               <div
                 className={`max-w-3xl transition-[opacity,transform,visibility] duration-700 motion-reduce:transition-none ${
                   isActive
@@ -258,10 +249,10 @@ const HomeBanner = () => {
                     className="inline-flex items-center gap-2.5 rounded-full border border-transparent bg-slate-800 px-5 py-3 text-sm font-semibold text-nowrap text-white shadow-lg shadow-amber-400/30 transition-all hover:-translate-y-0.5 hover:bg-red-500 lg:gap-3 lg:rounded-sm lg:border-white/70 lg:bg-transparent lg:px-6 lg:py-3.5 lg:text-xs lg:tracking-[0.12em] lg:text-white lg:uppercase lg:shadow-none lg:hover:translate-y-0 lg:hover:bg-white lg:hover:text-[#0a1f52]"
                   >
                     {slide.cta.text}
-                    <FiArrowRight size={16} />
+                    <FiArrowRight size={16} className="rtl:rotate-180" />
                   </Link>
 
-                  <p className="hidden max-w-64 border-l border-white/25 pl-5 text-sm leading-relaxed text-white/75 lg:block">
+                  <p className="hidden max-w-64 border-s border-white/25 ps-5 text-sm leading-relaxed text-white/75 lg:block">
                     {slide.note}
                   </p>
                 </div>
@@ -269,7 +260,7 @@ const HomeBanner = () => {
                 {/* Stats: desktop only */}
                 <dl className="mt-10 hidden max-w-lg grid-cols-3 divide-x divide-white/20 lg:grid">
                   {slide.stats.map((s, idx) => (
-                    <div key={s.label} className={idx === 0 ? "pr-5" : "px-5"}>
+                    <div key={s.label} className={idx === 0 ? "pe-5" : "px-5"}>
                       <dd className="text-2xl font-semibold tracking-tight">
                         {s.value}
                       </dd>
@@ -285,7 +276,7 @@ const HomeBanner = () => {
               <span className="absolute inset-x-0 bottom-0 z-10 h-0.5 bg-[#0a1f52]/10 lg:bg-white/15">
                 <span
                   key={`bar-${active}`}
-                  className="block h-full origin-left bg-[#0b3fc7] lg:bg-[#7cc8ff]"
+                  className="block h-full origin-left rtl:origin-right bg-[#0b3fc7] lg:bg-[#7cc8ff]"
                   style={{
                     animation: `banner-progress ${AUTOPLAY_MS}ms linear forwards`,
                   }}
@@ -297,8 +288,8 @@ const HomeBanner = () => {
       })}
 
       {/* Dots (mobile + tablet; desktop uses the side strips) */}
-      <div className="absolute bottom-4 left-3 z-20 flex items-center sm:left-8 lg:hidden">
-        {SLIDES.map((slide, i) => (
+      <div className="absolute bottom-4 start-3 z-20 flex items-center sm:start-8 lg:hidden">
+        {slides.map((slide, i) => (
           <button
             key={slide.id}
             type="button"
@@ -317,6 +308,30 @@ const HomeBanner = () => {
       </div>
     </section>
   );
+};
+
+/* ----------------------------- Data wrapper ----------------------------- */
+
+const HomeBanner = () => {
+  const lang = useLang();
+  const { data, isLoading, isError } = useGetBannersQuery();
+
+  if (isLoading) {
+    // same height as the banner so the page does not jump
+    return (
+      <section
+        aria-busy="true"
+        className="h-170 w-full animate-pulse bg-[#0a1f52]/10 sm:h-180 lg:h-[calc(100svh-4.5rem)] lg:max-h-205 lg:min-h-160"
+      />
+    );
+  }
+
+  if (isError || !data || data.length === 0) return null;
+
+  const slides = data.map((b) => toSlide(b, lang));
+
+  // key resets the slider position when the language changes
+  return <BannerSlider key={lang} slides={slides} isRtl={lang === "ar"} />;
 };
 
 export default HomeBanner;

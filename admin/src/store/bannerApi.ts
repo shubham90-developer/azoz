@@ -18,46 +18,25 @@ export interface LocalizedMedia {
 export interface CtaButton {
   label: Localized
   href: Localized
-  variant: 'primary' | 'secondary'
 }
 
-export interface FtaCard {
-  line1: Localized
-  line2: Localized
-  licenseNumber: Localized
-}
-
-export interface PartnerCard {
-  title: Localized
-  subtitle: Localized
-}
-
-export interface ExperienceCard {
+export interface BannerStat {
   value: Localized
-  label: Localized
-  tagline: Localized
-}
-
-export interface ReviewRating {
-  platform: 'google' | 'trustpilot'
-  score: number
   label: Localized
 }
 
 /** Text fields. Used for create and as the base for updates. */
 export interface BannerText {
-  establishmentYear: Localized
+  eyebrow: Localized
+  titleStart: Localized
   titleHighlight: Localized
-  titleRest: Localized
-  intro: Localized
-  speakLabel: Localized
-  primaryCta: CtaButton
-  secondaryCta: CtaButton
-  ftaCard: FtaCard
-  partnerCard: PartnerCard
-  experienceCard: ExperienceCard
-  reviewRatings: ReviewRating[]
-  trustedNote: Localized
+  titleEnd: Localized
+  description: Localized
+  cta: CtaButton
+  sideNote: Localized
+  stats: BannerStat[]
+  verticalText: Localized
+  order: number
 }
 
 /** Full banner as returned by the API. Dates arrive as ISO strings. */
@@ -65,13 +44,12 @@ export interface Banner extends BannerText {
   _id: string
   bgImages: LocalizedMedia
   bgVideos: LocalizedMedia
-  posterImage: LocalizedMedia
   createdAt: string
   updatedAt: string
 }
 
 /** Multer field names the backend accepts. Must match the router. */
-export type MediaFieldName = 'bgImagesEn' | 'bgImagesAr' | 'posterImageEn' | 'posterImageAr' | 'bgVideosEn' | 'bgVideosAr'
+export type MediaFieldName = 'bgImagesEn' | 'bgImagesAr' | 'bgVideosEn' | 'bgVideosAr'
 
 export type BannerFiles = Partial<Record<MediaFieldName, File[]>>
 
@@ -116,7 +94,7 @@ const buildFormData = (data?: object, files?: BannerFiles): FormData => {
 export const bannerApi = createApi({
   reducerPath: 'bannerApi',
   baseQuery: fetchBaseQuery({
-    baseUrl: `${process.env.NEXT_PUBLIC_API_URL}`,
+    baseUrl: process.env.NEXT_PUBLIC_API_URL,
     // Add auth here if the banner routes need it:
     // prepareHeaders: (headers) => { headers.set("authorization", `Bearer ${token}`); return headers; },
   }),

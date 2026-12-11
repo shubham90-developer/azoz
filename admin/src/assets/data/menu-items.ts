@@ -27,6 +27,24 @@ export const MENU_ITEMS: MenuItemType[] = [
     url: '/home-banner',
   },
   {
+    key: 'trusted-clients',
+    label: 'Trusted Clients',
+    icon: 'solar:gallery-wide-bold-duotone',
+    url: '/trustedClients',
+  },
+  {
+    key: 'home-about',
+    label: 'home-about',
+    icon: 'solar:gallery-wide-bold-duotone',
+    url: '/home-about',
+  },
+  {
+    key: 'work-process',
+    label: 'work-process',
+    icon: 'solar:gallery-wide-bold-duotone',
+    url: '/work-process',
+  },
+  {
     key: 'our-partners',
     label: 'Our Partners',
     icon: 'solar:hand-shake-bold-duotone',
