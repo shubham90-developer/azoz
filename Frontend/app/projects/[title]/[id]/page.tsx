@@ -1,30 +1,25 @@
-import BreadcrumbBanner from "@/app/components/BreadcrumbBanner";
 import Banner from "@/app/pages/Banner";
 import { Metadata } from "next";
 import ProjectsDetails from "./components/ProjectsDetails";
+import ProjectsBreadcrumb from "../../projectsBreadcrumb";
 
 export const metadata: Metadata = {
-  title: "Our Services | Operable Walls & Movable Partitions UAE",
+  title: "Our Projects | ALTHARWANEYA INTERIOR SOLUTIONS UAE",
   description:
-    "Explore premium operable wall systems, movable partitions, acoustic sliding folding walls, and flexible interior space solutions by ALTHARWANEYA INTERIOR SOLUTIONS across the UAE and GCC.",
+    "See our completed operable wall, movable partition and interior projects across the UAE and GCC: specifications, applications and photo galleries.",
   openGraph: {
-    title:
-      "Our Services | ALTHARWANEYA INTERIOR SOLUTIONS – AZOZ OPERABLE WALL UAE",
+    title: "Our Projects | ALTHARWANEYA INTERIOR SOLUTIONS",
     description:
-      "Discover advanced operable wall systems, movable partitions, acoustic sliding folding walls, and customised interior partition solutions across the UAE and GCC.",
+      "Discover our portfolio of operable wall systems, movable partitions and customised interior solutions delivered across the UAE and GCC.",
     type: "website",
   },
 };
+
 const ProjectsDetailsPage = () => {
   return (
     <main>
-      <BreadcrumbBanner
-        eyebrow="ALTHARWANEYA INTERIOR SOLUTIONS"
-        title="Solutions for every "
-        accent="corner"
-        breadcrumb={[{ label: "Home", href: "/" }, { label: "Our Services" }]}
-        image="/img/breadcrumb/1.png"
-      />
+      {/* English / Arabic banner, follows the language toggle */}
+      <ProjectsBreadcrumb page="detail" />
       <ProjectsDetails />
       <Banner />
     </main>

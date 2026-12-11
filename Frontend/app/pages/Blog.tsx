@@ -42,7 +42,6 @@ const posts = [
 const Blog = () => (
   <section className="w-full bg-slate-50 py-16 text-slate-800 sm:py-20">
     <div className="mx-auto max-w-screen-3xl px-4 sm:px-6 lg:px-10 2xl:px-25">
-      {/* Header */}
       <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="flex items-center gap-3 text-xs font-semibold sm:text-sm">

@@ -40,14 +40,18 @@ import { trustedClientsApi } from './trustedClientsApi'
 import { homeAboutApi } from './homeAboutApi'
 import { workProcessApi } from './workProcessApi'
 import { homeFaqApi } from './homeFaqApi'
+import { insightsApi } from './insightsApi'
+import { projectsApi } from './projectsApi'
 
 export const store = configureStore({
   reducer: {
     auth: authSlice,
     [homeFaqApi.reducerPath]: homeFaqApi.reducer,
+    [insightsApi.reducerPath]: insightsApi.reducer,
     [workProcessApi.reducerPath]: workProcessApi.reducer,
     [apiSlice.reducerPath]: apiSlice.reducer,
     [categoryApi.reducerPath]: categoryApi.reducer,
+    [projectsApi.reducerPath]: projectsApi.reducer,
 
     [bannerApi.reducerPath]: bannerApi.reducer,
     [aboutUsApi.reducerPath]: aboutUsApi.reducer,
@@ -91,6 +95,8 @@ export const store = configureStore({
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({ serializableCheck: false }).concat(
       homeFaqApi.middleware,
+      insightsApi.middleware,
+      projectsApi.middleware,
       workProcessApi.middleware,
       apiSlice.middleware,
       categoryApi.middleware,

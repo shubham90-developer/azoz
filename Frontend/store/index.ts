@@ -5,6 +5,9 @@ import { homeAboutApi } from "./homeAboutApi";
 import { workProcessApi } from "./workProcessApi";
 import { homeFaqApi } from "./homeFaqApi";
 import { counterApi } from "./counterApi";
+import { servicesApi } from "./servicesApi";
+import { insightsApi } from "./insightsApi";
+import { projectsApi } from "./projectsAPi";
 
 // A function (not a single shared store) so every request/render tree gets its own store
 export const makeStore = () =>
@@ -16,6 +19,9 @@ export const makeStore = () =>
       [workProcessApi.reducerPath]: workProcessApi.reducer,
       [homeFaqApi.reducerPath]: homeFaqApi.reducer,
       [counterApi.reducerPath]: counterApi.reducer,
+      [servicesApi.reducerPath]: servicesApi.reducer,
+      [insightsApi.reducerPath]: insightsApi.reducer,
+      [projectsApi.reducerPath]: projectsApi.reducer,
     },
     middleware: (getDefault) =>
       getDefault().concat(
@@ -25,6 +31,9 @@ export const makeStore = () =>
         workProcessApi.middleware,
         homeFaqApi.middleware,
         counterApi.middleware,
+        servicesApi.middleware,
+        insightsApi.middleware,
+        projectsApi.middleware,
       ),
   });
 

@@ -1,8 +1,10 @@
 import { Metadata } from "next";
-import BreadcrumbBanner from "../components/BreadcrumbBanner";
 import Banner from "../pages/Banner";
 import Projects from "./components/Projects";
+import ProjectsBreadcrumb from "./projectsBreadcrumb";
 
+// Metadata is built on the server, where the visitor's language isn't known,
+// so it stays in English (search engines read this version).
 export const metadata: Metadata = {
   title: "Our Projects | ALTHARWANEYA INTERIOR SOLUTIONS UAE",
   description:
@@ -18,14 +20,8 @@ export const metadata: Metadata = {
 const ProjectsPage = () => {
   return (
     <main>
-      <BreadcrumbBanner
-        eyebrow="ALTHARWANEYA INTERIOR SOLUTIONS"
-        title="Our Latest "
-        accent="Projects"
-        breadcrumb={[{ label: "Home", href: "/" }, { label: "Our Projects" }]}
-        image="/img/breadcrumb/1.png"
-      />
-
+      {/* English / Arabic banner, follows the language toggle */}
+      <ProjectsBreadcrumb page="list" />
       <Projects />
       <Banner />
     </main>

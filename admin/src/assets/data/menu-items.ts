@@ -45,10 +45,10 @@ export const MENU_ITEMS: MenuItemType[] = [
     url: '/work-process',
   },
   {
-    key: 'our-partners',
-    label: 'Our Partners',
+    key: 'projects',
+    label: 'Projects',
     icon: 'solar:hand-shake-bold-duotone',
-    url: '/our-partners',
+    url: '/projects',
   },
   {
     key: 'who-we-serve',

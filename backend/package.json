@@ -4,7 +4,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "seed:admin": "tsx scripts/seed-admin.ts",
-    "seed:services": "tsx scripts/services.ts"
+    "seed:services": "tsx scripts/services.ts",
+    "seed:projects": "tsx scripts/projects.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

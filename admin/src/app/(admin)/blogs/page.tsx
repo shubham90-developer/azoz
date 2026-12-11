@@ -1,286 +1,616 @@
+/* eslint-disable @next/next/no-img-element */
 'use client'
-import React, { useEffect, useState } from 'react'
+import { useState, useEffect } from 'react'
 import { toast } from 'react-toastify'
 import RichTextEditor from '@/components/RichTextEditor'
 import {
-  useGetBlogSectionQuery,
-  useUpdateBlogSectionMutation,
-  type BlogSection,
-  type BlogArticle,
-  type BlogCategory,
-  type Localized,
-  type LocalizedMedia,
-  type Media,
-} from '@/store/blogApi'
+  useGetInsightsContentQuery,
+  useUpdateInsightsContentMutation,
+  useGetAdminInsightCategoriesQuery,
+  useCreateInsightCategoryMutation,
+  useUpdateInsightCategoryMutation,
+  useDeleteInsightCategoryMutation,
+  useGetAdminInsightsQuery,
+  useGetInsightByIdQuery,
+  useCreateInsightMutation,
+  useUpdateInsightMutation,
+  useDeleteInsightMutation,
+  type InsightText,
+  type InsightFiles,
+  type InsightsContentText,
+  type InsightsContentFiles,
+  type CategoryText,
+  type Insight,
+  type InsightCategory,
+  categoryIdOf,
+  INSIGHT_SLOTS,
+  INSIGHT_TONES,
+  SOCIAL_PLATFORMS,
+  MAX_PARAGRAPHS,
+  MAX_TAGS,
+  MAX_RELATED,
+} from '@/store/insightsApi'
 
 type Lang = 'en' | 'ar'
-const languages: Lang[] = ['en', 'ar']
-const loc = (): Localized => ({ en: '', ar: '' })
-const media = (): LocalizedMedia => ({ en: { url: '', publicId: '' }, ar: { url: '', publicId: '' } })
-const objectId = () => Array.from({ length: 24 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
-const plainText = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .trim()
-const slugify = (s: string) =>
-  s
-    .toLowerCase()
-    .trim()
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-const newCategory = (): BlogCategory => ({ _id: objectId(), name: loc(), slug: '', order: 0, active: true })
-const newArticle = (categoryId: string): BlogArticle => ({
-  _id: objectId(),
-  categoryId,
-  slug: '',
+const langs: Lang[] = ['en', 'ar']
+const loc = () => ({ en: '', ar: '' })
+const link = () => ({ label: loc(), href: loc() })
+const heading = () => ({ label: loc(), title: loc(), description: loc() })
+const banner = () => ({ eyebrow: loc(), title: loc(), accent: loc(), description: loc(), homeLabel: loc() })
+const seo = () => ({ metaTitle: loc(), metaDescription: loc(), ogTitle: loc(), ogDescription: loc() })
+const contentDefault = (): InsightsContentText => ({
+  home: { ...heading(), viewAllButton: link(), listCount: 3 },
+  listing: {
+    banner: { ...banner(), currentLabel: loc() },
+    highlights: heading(),
+    social: { enabled: true, platform: 'instagram', text: loc(), postedAt: new Date().toISOString(), href: '' },
+    promo: { enabled: true, title: loc(), imageAlt: loc(), href: loc() },
+    allPosts: { label: loc(), title: loc(), pageSize: 6, emptyMessage: loc() },
+    seo: seo(),
+  },
+  detail: {
+    banner: { ...banner(), insightsLabel: loc(), currentLabel: loc() },
+    heading: heading(),
+    sidebarCta: { enabled: true, badge: loc(), title: loc(), text: loc(), button: link() },
+    sidebarCount: 4,
+    seoSuffix: loc(),
+  },
+  labels: {
+    readTime: { en: '{minutes} min read', ar: '{minutes} دقائق قراءة' },
+    tagsLabel: loc(),
+    writtenByLabel: loc(),
+    backToAllLabel: loc(),
+    otherBlogsTitle: loc(),
+    viewAllLabel: loc(),
+    readMoreLabel: loc(),
+  },
+})
+const articleDefault = (category: string): InsightText => ({
+  category,
   title: loc(),
-  excerpt: loc(),
-  content: loc(),
-  cardImage: media(),
-  mainImage: media(),
+  slug: loc(),
+  summary: loc(),
+  body: { lead: loc(), quote: { text: loc(), by: loc() }, paragraphs: [] },
+  tags: [],
+  author: { name: loc(), role: loc(), bio: loc() },
+  coverAlt: loc(),
   publishedAt: new Date().toISOString(),
+  readTimeMinutes: 3,
   status: 'draft',
   order: 0,
+  placement: { slot: 'none', tone: 'navy', slotOrder: 0, showOnHome: false, homeFeatured: false, homeOrder: 0 },
+  relatedInsights: [],
+  seo: seo(),
 })
-
-export default function BlogsAdminPage() {
-  const { data, isLoading, error, refetch } = useGetBlogSectionQuery()
-  const [saveSection, { isLoading: saving }] = useUpdateBlogSectionMutation()
-  const [draft, setDraft] = useState<BlogSection | null>(null)
-  const [tab, setTab] = useState<'articles' | 'categories' | 'hero'>('articles')
-  const [editingCategory, setEditingCategory] = useState<number | null>(null)
-  const [editingArticle, setEditingArticle] = useState<number | null>(null)
-  const [uploading, setUploading] = useState(false)
-  useEffect(() => {
-    if (data) setDraft(structuredClone(data))
-  }, [data])
-  const update = (patch: Partial<BlogSection>) => setDraft((prev) => (prev ? { ...prev, ...patch } : prev))
-  const setCategory = (i: number, patch: Partial<BlogCategory>) =>
-    setDraft((prev) => (prev ? { ...prev, categories: prev.categories.map((x, j) => (i === j ? { ...x, ...patch } : x)) } : prev))
-  const setArticle = (i: number, patch: Partial<BlogArticle>) =>
-    setDraft((prev) => (prev ? { ...prev, articles: prev.articles.map((x, j) => (i === j ? { ...x, ...patch } : x)) } : prev))
-  const uploadImage = async (file: File, done: (m: Media) => void) => {
-    setUploading(true)
-    try {
-      const body = new FormData()
-      body.append('image', file)
-      const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') : null
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/v1/api'}/blog/image`, {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-        body,
-      })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.message || 'Upload failed')
-      done(result.data)
-      toast.success('Image uploaded')
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Upload failed')
-    } finally {
-      setUploading(false)
-    }
+const categoryDefault = (): CategoryText => ({ name: loc(), slug: loc(), order: 0, active: true })
+// Copy only fields defined in the text template; uploaded media and Mongo metadata stay out of the payload.
+function merge<T>(template: T, source: unknown): T {
+  if (source == null) return template
+  if (Array.isArray(template)) return (Array.isArray(source) ? source : template) as T
+  if (typeof template === 'object' && template !== null)
+    return Object.fromEntries(Object.entries(template).map(([k, v]) => [k, merge(v, (source as Record<string, unknown>)[k])])) as T
+  return (typeof source === typeof template ? source : template) as T
+}
+const message = (e: unknown) => (e as { data?: { message?: string } })?.data?.message || 'Unable to complete request'
+const label = (s: string) => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
+const choices: Record<string, readonly string[]> = {
+  slot: INSIGHT_SLOTS,
+  tone: INSIGHT_TONES,
+  platform: SOCIAL_PLATFORMS,
+  status: ['draft', 'published'],
+}
+const bounds: Record<string, [number, number]> = { listCount: [1, 6], pageSize: [3, 48], sidebarCount: [1, 10], readTimeMinutes: [1, 120] }
+function Field({ name, value, onChange, path = name }: { name: string; value: unknown; onChange: (v: unknown) => void; path?: string }) {
+  const key = path.split('.').pop() || name
+  if (Array.isArray(value)) {
+    const max = key === 'paragraphs' ? MAX_PARAGRAPHS : MAX_TAGS
+    return (
+      <div className="border rounded p-3 mb-3">
+        <h6>
+          {label(name)} ({value.length}/{max})
+        </h6>
+        {value.map((v, i) => (
+          <div key={i} className="border-bottom mb-2">
+            <Field name={`${i + 1}`} value={v} path={`${path}.${i}`} onChange={(x) => onChange(value.map((a, j) => (i === j ? x : a)))} />
+            <button type="button" className="btn btn-sm btn-outline-danger mb-2" onClick={() => onChange(value.filter((_, j) => i !== j))}>
+              Remove
+            </button>
+          </div>
+        ))}
+        <button type="button" disabled={value.length >= max} className="btn btn-sm btn-outline-primary" onClick={() => onChange([...value, loc()])}>
+          Add {label(name)}
+        </button>
+      </div>
+    )
   }
-  const imageInput = (value: LocalizedMedia, onChange: (v: LocalizedMedia) => void) => (
-    <div className="row g-3">
-      {languages.map((lang) => (
-        <div className="col-12 col-md-6" key={lang}>
-          <label className="form-label">{lang === 'en' ? 'English' : 'Arabic'} image</label>
-          <input
-            className="form-control"
-            type="file"
-            accept="image/*"
-            disabled={uploading || saving}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) void uploadImage(file, (m) => onChange({ ...value, [lang]: m }))
-            }}
-          />
-          {value[lang]?.url && (
-            <img alt="Preview" src={value[lang].url} style={{ width: 120, height: 75, objectFit: 'cover' }} className="mt-2 rounded" />
-          )}
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>
+    if (typeof obj.en === 'string' && typeof obj.ar === 'string')
+      return (
+        <div className="mb-3">
+          <label className="form-label fw-semibold">{label(name)}</label>
+          <div className="row g-3">
+            {langs.map((lang) => (
+              <div className="col-md-6" key={lang}>
+                <label className="form-label small">{lang === 'en' ? 'English' : 'Arabic'}</label>
+                {/^(body\.(lead|paragraphs|quote\.text)|author\.bio)/.test(path) ? (
+                  <RichTextEditor
+                    value={String(obj[lang])}
+                    onChange={(html) => onChange({ ...obj, [lang]: html })}
+                    disabled={false}
+                    dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                    lang={lang}
+                  />
+                ) : (
+                  <textarea
+                    rows={2}
+                    className="form-control"
+                    dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                    value={String(obj[lang])}
+                    onChange={(e) => onChange({ ...obj, [lang]: e.target.value })}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
         </div>
-      ))}
-    </div>
+      )
+    return (
+      <div className="border rounded p-3 mb-3">
+        <h6>{label(name)}</h6>
+        {Object.entries(obj).map(([k, v]) => (
+          <Field key={k} name={k} path={`${path}.${k}`} value={v} onChange={(x) => onChange({ ...obj, [k]: x })} />
+        ))}
+      </div>
+    )
+  }
+  if (typeof value === 'boolean')
+    return (
+      <div className="form-check mb-3">
+        <label className="form-check-label">
+          <input type="checkbox" className="form-check-input" checked={value} onChange={(e) => onChange(e.target.checked)} /> {label(name)}
+        </label>
+      </div>
+    )
+  return (
+    <label className="form-label d-block mb-3">
+      {label(name)}
+      {choices[key] ? (
+        <select className="form-select" value={String(value)} onChange={(e) => onChange(e.target.value)}>
+          {choices[key].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+      ) : typeof value === 'number' ? (
+        <input
+          className="form-control"
+          type="number"
+          min={bounds[key]?.[0] ?? 0}
+          max={bounds[key]?.[1]}
+          step={1}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+        />
+      ) : key.endsWith('At') ? (
+        <input
+          className="form-control"
+          type="date"
+          value={String(value).slice(0, 10)}
+          onChange={(e) => {
+            if (e.target.value) onChange(new Date(e.target.value + 'T00:00:00Z').toISOString())
+          }}
+        />
+      ) : (
+        <input className="form-control" value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </label>
   )
-  const localizedInput = (label: string, value: Localized, onChange: (v: Localized) => void, _rows = 2) => (
-    <div className="mb-3">
-      <label className="form-label fw-semibold">{label}</label>
+}
+type MediaPair = { en: { url: string }[]; ar: { url: string }[] }
+function ImagePicker({
+  title,
+  media,
+  files,
+  onChange,
+}: {
+  title: string
+  media?: MediaPair
+  files: Partial<Record<Lang, File>>
+  onChange: (lang: Lang, file?: File) => void
+}) {
+  const [preview, setPreview] = useState<Partial<Record<Lang, string>>>({})
+  useEffect(() => {
+    const urls: Partial<Record<Lang, string>> = {}
+    for (const l of langs) if (files[l]) urls[l] = URL.createObjectURL(files[l]!)
+    setPreview(urls)
+    return () => Object.values(urls).forEach(URL.revokeObjectURL)
+  }, [files.en, files.ar])
+  return (
+    <div className="border rounded p-3 mb-3">
+      <h6>{title}</h6>
       <div className="row g-3">
-        {languages.map((lang) => (
-          <div className="col-12 col-lg-6" key={lang}>
-            <label className="form-label small">{lang === 'en' ? 'English' : 'Arabic'}</label>
-            <RichTextEditor
-              value={value[lang]}
-              onChange={(html) => onChange({ ...value, [lang]: html })}
-              disabled={saving || uploading}
-              dir={lang === 'ar' ? 'rtl' : 'ltr'}
-              lang={lang}
-            />
+        {langs.map((l) => (
+          <div className="col-md-6" key={l}>
+            <label className="form-label">{l === 'en' ? 'English' : 'Arabic'}</label>
+            <input type="file" accept="image/*" className="form-control" onChange={(e) => onChange(l, e.target.files?.[0])} />
+            {(preview[l] || media?.[l]?.[0]?.url) && (
+              <img
+                className="rounded mt-2"
+                style={{ width: 160, height: 90, objectFit: 'cover' }}
+                src={preview[l] || media?.[l]?.[0]?.url}
+                alt="Preview"
+              />
+            )}
           </div>
         ))}
       </div>
     </div>
   )
+}
+function Drawer({
+  title,
+  close,
+  save,
+  busy,
+  children,
+}: {
+  title: string
+  close: () => void
+  save: () => void
+  busy: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <>
+      <div className="position-fixed top-0 start-0 w-100 h-100" style={{ background: '#0008', zIndex: 1040 }} onClick={() => !busy && close()} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="position-fixed top-0 end-0 bg-white h-100 shadow d-flex flex-column"
+        style={{ width: 850, maxWidth: '100vw', zIndex: 1050 }}>
+        <div className="p-3 border-bottom d-flex justify-content-between">
+          <h5>{title}</h5>
+          <button className="btn btn-light" disabled={busy} onClick={close}>
+            Close
+          </button>
+        </div>
+        <div className="p-3 flex-grow-1" style={{ overflowY: 'auto', minHeight: 0 }}>
+          <fieldset disabled={busy}>{children}</fieldset>
+        </div>
+        <div className="p-3 border-top d-flex justify-content-end gap-2">
+          <button className="btn btn-light" disabled={busy} onClick={close}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" disabled={busy} onClick={save}>
+            {busy ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}
+function ArticleEditor({
+  id,
+  categories,
+  articles,
+  close,
+}: {
+  id: string | null
+  categories: InsightCategory[]
+  articles: Insight[]
+  close: () => void
+}) {
+  const query = useGetInsightByIdQuery(id || '', { skip: !id })
+  const [create, c] = useCreateInsightMutation()
+  const [update, u] = useUpdateInsightMutation()
+  const [draft, setDraft] = useState(() => articleDefault(categories[0]?._id || ''))
+  const [files, setFiles] = useState<InsightFiles>({})
+  const [ready, setReady] = useState(!id)
+  useEffect(() => {
+    if (query.currentData) {
+      const a = query.currentData
+      setDraft({ ...merge(articleDefault(categoryIdOf(a)), a), category: categoryIdOf(a) })
+      setReady(true)
+    }
+  }, [query.currentData])
+  const busy = c.isLoading || u.isLoading
   const save = async () => {
-    if (!draft) return
-    if (draft.categories.some((c) => !plainText(c.name.en) || !plainText(c.name.ar) || !c.slug.trim()))
-      return toast.error('Fill both category names and slug')
-    if (draft.articles.some((a) => !plainText(a.title.en) || !plainText(a.title.ar) || !a.slug.trim() || !a.categoryId))
-      return toast.error('Fill both article titles, slug, and category')
+    if (
+      !draft.category ||
+      !draft.title.en.trim() ||
+      !draft.title.ar.trim() ||
+      !draft.summary.en.trim() ||
+      !draft.summary.ar.trim() ||
+      !draft.body.lead.en.trim() ||
+      !draft.body.lead.ar.trim()
+    )
+      return toast.error('Category, title, summary and lead are required in both languages')
     try {
-      await saveSection(draft).unwrap()
-      toast.success('Blogs saved successfully')
-      setEditingArticle(null)
-      setEditingCategory(null)
-    } catch (e: any) {
-      toast.error(e?.data?.message || 'Unable to save')
+      if (id) await update({ id, data: draft, files }).unwrap()
+      else await create({ data: draft, files }).unwrap()
+      toast.success('Article saved')
+      close()
+    } catch (e) {
+      toast.error(message(e))
     }
   }
-  if (isLoading) return <div className="p-4">Loading blogs...</div>
-  if (error)
+  if (!ready)
     return (
-      <div className="p-4">
-        Unable to load blogs.{' '}
-        <button className="btn btn-primary" onClick={() => refetch()}>
-          Retry
-        </button>
-        <pre>{JSON.stringify(error, null, 2)}</pre>
-      </div>
+      <Drawer title="Edit article" close={close} save={() => {}} busy={false}>
+        {query.isError ? 'Unable to load article. Close and retry.' : 'Loading...'}
+      </Drawer>
     )
-  if (!draft) return null
-  const article = editingArticle !== null ? draft.articles[editingArticle] : null
-  const category = editingCategory !== null ? draft.categories[editingCategory] : null
+  const slots = [
+    ['Card image', 'cardImage', query.currentData?.cardImage],
+    ['Cover image', 'coverImage', query.currentData?.coverImage],
+    ['Author avatar', 'authorAvatar', query.currentData?.author.avatar],
+    ['SEO image', 'seoImage', query.currentData?.seo.ogImage],
+  ] as const
   return (
-    <div className="container-fluid py-4">
-      <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-        <h4>Insights & Resources / Blogs</h4>
-        <button className="btn btn-primary" disabled={saving || uploading} onClick={save}>
-          {saving ? 'Saving...' : 'Save Changes'}
-        </button>
-      </div>
-      <div className="d-flex flex-wrap gap-2 mb-4">
-        {(['articles', 'categories', 'hero'] as const).map((t) => (
-          <button key={t} className={`btn ${tab === t ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setTab(t)}>
-            {t === 'hero' ? 'Banner Settings' : t === 'articles' ? 'Blog Articles' : 'Categories'}
+    <Drawer title={id ? 'Edit article' : 'Add article'} close={close} save={save} busy={busy}>
+      <label className="form-label">Category</label>
+      <select className="form-select mb-3" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
+        <option value="">Select category</option>
+        {categories.map((c) => (
+          <option key={c._id} value={c._id}>
+            {c.name.en} / {c.name.ar}
+          </option>
+        ))}
+      </select>
+      {Object.entries(draft)
+        .filter(([k]) => !['category', 'relatedInsights'].includes(k))
+        .map(([k, v]) => (
+          <Field key={k} name={k} value={v} onChange={(x) => setDraft((p) => ({ ...p, [k]: x }))} />
+        ))}
+      <h6>Related articles (maximum {MAX_RELATED})</h6>
+      {articles
+        .filter((a) => a._id !== id)
+        .map((a) => (
+          <label className="d-block mb-2" key={a._id}>
+            <input
+              type="checkbox"
+              checked={draft.relatedInsights?.includes(a._id) ?? false}
+              disabled={!draft.relatedInsights?.includes(a._id) && (draft.relatedInsights?.length ?? 0) >= MAX_RELATED}
+              onChange={(e) =>
+                setDraft((p) => ({
+                  ...p,
+                  relatedInsights: e.target.checked ? [...(p.relatedInsights ?? []), a._id] : (p.relatedInsights ?? []).filter((x) => x !== a._id),
+                }))
+              }
+            />{' '}
+            {a.title.en}
+          </label>
+        ))}
+      {slots.map(([title, key, media]) => (
+        <ImagePicker
+          key={key}
+          title={title}
+          media={media}
+          files={{ en: files[`${key}En`], ar: files[`${key}Ar`] }}
+          onChange={(l, f) => setFiles((p) => ({ ...p, [`${key}${l === 'en' ? 'En' : 'Ar'}`]: f }))}
+        />
+      ))}
+    </Drawer>
+  )
+}
+function CategoryEditor({ item, close }: { item: InsightCategory | null; close: () => void }) {
+  const [draft, setDraft] = useState(() => merge(categoryDefault(), item))
+  const [create, c] = useCreateInsightCategoryMutation()
+  const [update, u] = useUpdateInsightCategoryMutation()
+  return (
+    <Drawer
+      title={item ? 'Edit category' : 'Add category'}
+      close={close}
+      busy={c.isLoading || u.isLoading}
+      save={async () => {
+        if (!draft.name.en.trim() || !draft.name.ar.trim()) return toast.error('Both names are required')
+        try {
+          if (item) await update({ id: item._id, data: draft }).unwrap()
+          else await create(draft).unwrap()
+          toast.success('Category saved')
+          close()
+        } catch (e) {
+          toast.error(message(e))
+        }
+      }}>
+      {Object.entries(draft).map(([k, v]) => (
+        <Field key={k} name={k} value={v} onChange={(x) => setDraft((p) => ({ ...p, [k]: x }))} />
+      ))}
+    </Drawer>
+  )
+}
+function ContentEditor() {
+  const q = useGetInsightsContentQuery()
+  const [save, s] = useUpdateInsightsContentMutation()
+  const [draft, setDraft] = useState<InsightsContentText>(contentDefault)
+  const [files, setFiles] = useState<InsightsContentFiles>({})
+  const [tab, setTab] = useState<keyof InsightsContentText>('home')
+  useEffect(() => {
+    if (q.isSuccess) setDraft(merge(contentDefault(), q.data))
+  }, [q.data, q.isSuccess])
+  const slots = [
+    ['listing', 'Listing banner', 'listingBannerImage', q.data?.listing.banner.image],
+    ['listing', 'Promo image', 'promoImage', q.data?.listing.promo.image],
+    ['listing', 'Listing SEO image', 'listingSeoImage', q.data?.listing.seo.ogImage],
+    ['detail', 'Detail banner', 'detailBannerImage', q.data?.detail.banner.image],
+    ['detail', 'Sidebar CTA', 'sidebarCtaImage', q.data?.detail.sidebarCta.image],
+  ] as const
+  if (q.isLoading) return <p>Loading settings...</p>
+  if (q.isError)
+    return (
+      <button className="btn btn-primary" onClick={() => q.refetch()}>
+        Retry settings
+      </button>
+    )
+  return (
+    <div className="card card-body">
+      <div className="d-flex gap-2 flex-wrap mb-3">
+        {(['home', 'listing', 'detail', 'labels'] as const).map((k) => (
+          <button key={k} className={`btn ${tab === k ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setTab(k)}>
+            {label(k)}
           </button>
         ))}
       </div>
-      {tab === 'hero' && (
-        <div className="card">
-          <div className="card-body">
-            <h5>Banner content</h5>
-            {localizedInput('Hero title', draft.heroTitle, (v) => update({ heroTitle: v }))}
-            {localizedInput('Hero description', draft.heroDescription, (v) => update({ heroDescription: v }), 4)}
-            {localizedInput('Explore label', draft.exploreLabel, (v) => update({ exploreLabel: v }))}
-            <h6>Hero background images</h6>
-            {imageInput(draft.heroImage, (v) => update({ heroImage: v }))}
-          </div>
-        </div>
-      )}
-      {tab === 'categories' && (
+      <fieldset disabled={s.isLoading}>
+        <Field name={tab} value={draft[tab]} onChange={(v) => setDraft((p) => ({ ...p, [tab]: v }))} />
+        {slots
+          .filter(([section]) => section === tab)
+          .map(([, title, key, media]) => (
+            <ImagePicker
+              key={key}
+              title={title}
+              media={media}
+              files={{ en: files[`${key}En`], ar: files[`${key}Ar`] }}
+              onChange={(l, f) => setFiles((p) => ({ ...p, [`${key}${l === 'en' ? 'En' : 'Ar'}`]: f }))}
+            />
+          ))}
+      </fieldset>
+      <button
+        className="btn btn-primary align-self-start"
+        disabled={s.isLoading}
+        onClick={async () => {
+          try {
+            const result = await save({ data: draft, files }).unwrap()
+            setDraft(merge(contentDefault(), result))
+            setFiles({})
+            toast.success('Settings saved')
+          } catch (e) {
+            toast.error(message(e))
+          }
+        }}>
+        {s.isLoading ? 'Saving...' : 'Save settings'}
+      </button>
+    </div>
+  )
+}
+export default function BlogsAdminPage() {
+  const [tab, setTab] = useState<'articles' | 'categories' | 'settings'>('articles')
+  const [article, setArticle] = useState<string | null | undefined>(undefined)
+  const [category, setCategory] = useState<InsightCategory | null | undefined>(undefined)
+  const [filter, setFilter] = useState('all')
+  const [status, setStatus] = useState('all')
+  const a = useGetAdminInsightsQuery()
+  const c = useGetAdminInsightCategoriesQuery()
+  const [deleteArticle, da] = useDeleteInsightMutation()
+  const [deleteCategory, dc] = useDeleteInsightCategoryMutation()
+  const articles = a.data ?? []
+  const categories = c.data ?? []
+  const remove = async (id: string, kind: 'article' | 'category') => {
+    if (!confirm(`Delete ${kind}?`)) return
+    try {
+      if (kind === 'article') await deleteArticle(id).unwrap()
+      else await deleteCategory(id).unwrap()
+      toast.success('Deleted successfully')
+    } catch (e) {
+      toast.error(message(e))
+    }
+  }
+  return (
+    <div className="container-fluid py-4">
+      <h4>Insights & Resources / Blogs</h4>
+      <div className="d-flex gap-2 flex-wrap my-4">
+        {(['articles', 'categories', 'settings'] as const).map((k) => (
+          <button key={k} className={`btn ${tab === k ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setTab(k)}>
+            {label(k)}
+          </button>
+        ))}
+      </div>
+      {tab === 'settings' ? (
+        <ContentEditor />
+      ) : a.isLoading || c.isLoading ? (
+        <p>Loading...</p>
+      ) : a.isError || c.isError ? (
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            a.refetch()
+            c.refetch()
+          }}>
+          Retry
+        </button>
+      ) : tab === 'articles' ? (
         <>
-          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-            <h5>Categories ({draft.categories.length})</h5>
-            <button
-              className="btn btn-primary"
-              onClick={() => {
-                update({ categories: [...draft.categories, { ...newCategory(), order: draft.categories.length }] })
-                setEditingCategory(draft.categories.length)
-              }}>
-              Add Category
-            </button>
-          </div>
-          <div className="table-responsive card">
-            <table className="table table-hover mb-0 align-middle">
-              <thead>
-                <tr>
-                  <th>English</th>
-                  <th>Arabic</th>
-                  <th>Slug</th>
-                  <th>Order</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {draft.categories.map((c, i) => (
-                  <tr key={c._id || i}>
-                    <td>{plainText(c.name.en)}</td>
-                    <td>{plainText(c.name.ar)}</td>
-                    <td>{c.slug}</td>
-                    <td>{c.order}</td>
-                    <td>{c.active ? 'Active' : 'Hidden'}</td>
-                    <td>
-                      <button className="btn btn-sm btn-soft-dark me-2" onClick={() => setEditingCategory(i)}>
-                        Edit
-                      </button>
-                      <button
-                        className="btn btn-sm btn-soft-danger"
-                        onClick={() => {
-                          if (draft.articles.some((a) => a.categoryId === c._id))
-                            return toast.error('Remove or reassign articles before deleting this category')
-                          if (confirm('Delete category?')) update({ categories: draft.categories.filter((_, j) => i !== j) })
-                        }}>
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-      {tab === 'articles' && (
-        <>
-          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-            <h5>Blog Articles ({draft.articles.length})</h5>
-            <button
-              className="btn btn-primary"
-              disabled={!draft.categories.length}
-              onClick={() => {
-                update({ articles: [...draft.articles, { ...newArticle(draft.categories[0]._id!), order: draft.articles.length }] })
-                setEditingArticle(draft.articles.length)
-              }}>
+          <div className="d-flex gap-2 flex-wrap mb-3">
+            <select className="form-select w-auto" value={filter} onChange={(e) => setFilter(e.target.value)}>
+              <option value="all">All categories</option>
+              {categories.map((c) => (
+                <option key={c._id} value={c._id}>
+                  {c.name.en}
+                </option>
+              ))}
+            </select>
+            <select className="form-select w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="all">All statuses</option>
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+            </select>
+            <button className="btn btn-primary ms-auto" disabled={!categories.length} onClick={() => setArticle(null)}>
               Add Blog
             </button>
           </div>
-          <div className="table-responsive card">
-            <table className="table table-hover mb-0 align-middle">
+          {!categories.length && <p>Create a category first.</p>}
+          <div className="card table-responsive">
+            <table className="table align-middle mb-0">
               <thead>
                 <tr>
-                  <th>Title (EN)</th>
-                  <th>Title (AR)</th>
-                  <th>Category</th>
-                  <th>Published</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  {['Title (EN)', 'Title (AR)', 'Category', 'Published', 'Status', 'Placement', 'Actions'].map((t) => (
+                    <th key={t}>{t}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {draft.articles.map((a, i) => (
-                  <tr key={a._id || i}>
-                    <td>{plainText(a.title.en)}</td>
-                    <td>{plainText(a.title.ar)}</td>
+                {articles
+                  .filter((x) => (filter === 'all' || categoryIdOf(x) === filter) && (status === 'all' || x.status === status))
+                  .map((x) => (
+                    <tr key={x._id}>
+                      <td>{x.title.en}</td>
+                      <td dir="rtl">{x.title.ar}</td>
+                      <td>{categories.find((c) => c._id === categoryIdOf(x))?.name.en}</td>
+                      <td>{x.publishedAt.slice(0, 10)}</td>
+                      <td>{x.status}</td>
+                      <td>{x.placement.slot}</td>
+                      <td>
+                        <button className="btn btn-sm btn-outline-primary me-2" onClick={() => setArticle(x._id)}>
+                          Edit
+                        </button>
+                        <button className="btn btn-sm btn-outline-danger" disabled={da.isLoading} onClick={() => remove(x._id, 'article')}>
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <>
+          <button className="btn btn-primary mb-3" onClick={() => setCategory(null)}>
+            Add Category
+          </button>
+          <div className="card table-responsive">
+            <table className="table align-middle mb-0">
+              <thead>
+                <tr>
+                  {['English', 'Arabic', 'Slug', 'Order', 'Status', 'Actions'].map((t) => (
+                    <th key={t}>{t}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {categories.map((x) => (
+                  <tr key={x._id}>
+                    <td>{x.name.en}</td>
+                    <td dir="rtl">{x.name.ar}</td>
+                    <td>{x.slug.en}</td>
+                    <td>{x.order}</td>
+                    <td>{x.active ? 'Active' : 'Hidden'}</td>
                     <td>
-                      {draft.categories.find((c) => c._id === a.categoryId)?.name.en
-                        ? plainText(draft.categories.find((c) => c._id === a.categoryId)!.name.en)
-                        : 'Unknown'}
-                    </td>
-                    <td>{a.publishedAt?.slice(0, 10)}</td>
-                    <td>{a.status}</td>
-                    <td>
-                      <button className="btn btn-sm btn-soft-dark me-2" onClick={() => setEditingArticle(i)}>
+                      <button className="btn btn-sm btn-outline-primary me-2" onClick={() => setCategory(x)}>
                         Edit
                       </button>
-                      <button
-                        className="btn btn-sm btn-soft-danger"
-                        onClick={() => {
-                          if (confirm('Delete blog?')) update({ articles: draft.articles.filter((_, j) => j !== i) })
-                        }}>
+                      <button className="btn btn-sm btn-outline-danger" disabled={dc.isLoading} onClick={() => remove(x._id, 'category')}>
                         Delete
                       </button>
                     </td>
@@ -291,120 +621,10 @@ export default function BlogsAdminPage() {
           </div>
         </>
       )}
-      {(category || article) && (
-        <>
-          <div
-            className="position-fixed top-0 start-0 w-100 h-100"
-            style={{ background: 'rgba(0,0,0,.5)', zIndex: 1040 }}
-            onClick={() => {
-              setEditingCategory(null)
-              setEditingArticle(null)
-            }}
-          />
-          <div
-            className="position-fixed top-0 end-0 bg-white h-100 shadow-lg p-3 p-md-4"
-            style={{ width: 850, maxWidth: '100vw', zIndex: 1050, overflowY: 'auto', overflowX: 'hidden' }}>
-            <div className="d-flex justify-content-between align-items-center mb-3">
-              <h5>{category ? 'Category' : 'Blog Article'}</h5>
-              <button
-                className="btn btn-light"
-                onClick={() => {
-                  setEditingCategory(null)
-                  setEditingArticle(null)
-                }}>
-                Close
-              </button>
-            </div>
-            {category && editingCategory !== null && (
-              <>
-                {localizedInput('Category name', category.name, (v) => setCategory(editingCategory, { name: v }))}
-                <label className="form-label">Slug</label>
-                <input
-                  className="form-control mb-3"
-                  value={category.slug}
-                  onChange={(e) => setCategory(editingCategory, { slug: slugify(e.target.value) })}
-                />
-                <label className="form-label">Order</label>
-                <input
-                  className="form-control mb-3"
-                  type="number"
-                  value={category.order}
-                  onChange={(e) => setCategory(editingCategory, { order: Number(e.target.value) })}
-                />
-                <label>
-                  <input type="checkbox" checked={category.active} onChange={(e) => setCategory(editingCategory, { active: e.target.checked })} />{' '}
-                  Active
-                </label>
-              </>
-            )}
-            {article && editingArticle !== null && (
-              <>
-                <label className="form-label">Category</label>
-                <select
-                  className="form-select mb-3"
-                  value={article.categoryId}
-                  onChange={(e) => setArticle(editingArticle, { categoryId: e.target.value })}>
-                  {draft.categories.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {plainText(c.name.en)} / {plainText(c.name.ar)}
-                    </option>
-                  ))}
-                </select>
-                {localizedInput('Title', article.title, (v) => setArticle(editingArticle, { title: v }))}
-                <label className="form-label">Slug</label>
-                <input
-                  className="form-control mb-3"
-                  value={article.slug}
-                  onChange={(e) => setArticle(editingArticle, { slug: slugify(e.target.value) })}
-                />
-                {localizedInput('Short description', article.excerpt, (v) => setArticle(editingArticle, { excerpt: v }), 3)}
-                {localizedInput('Full article (HTML supported)', article.content, (v) => setArticle(editingArticle, { content: v }), 10)}
-                <h6>Card images</h6>
-                {imageInput(article.cardImage, (v) => setArticle(editingArticle, { cardImage: v }))}
-                <h6 className="mt-3">Main article images</h6>
-                {imageInput(article.mainImage, (v) => setArticle(editingArticle, { mainImage: v }))}
-                <div className="row g-3 mt-3">
-                  <div className="col-12 col-md-4">
-                    <label className="form-label">Published date</label>
-                    <input
-                      type="date"
-                      className="form-control"
-                      value={article.publishedAt?.slice(0, 10) || ''}
-                      onChange={(e) => {
-                        if (e.target.value) setArticle(editingArticle, { publishedAt: new Date(`${e.target.value}T00:00:00`).toISOString() })
-                      }}
-                    />
-                  </div>
-                  <div className="col-12 col-md-4">
-                    <label className="form-label">Status</label>
-                    <select
-                      className="form-select"
-                      value={article.status}
-                      onChange={(e) => setArticle(editingArticle, { status: e.target.value as BlogArticle['status'] })}>
-                      <option value="draft">Draft</option>
-                      <option value="published">Published</option>
-                    </select>
-                  </div>
-                  <div className="col-12 col-md-4">
-                    <label className="form-label">Order</label>
-                    <input
-                      className="form-control"
-                      type="number"
-                      value={article.order}
-                      onChange={(e) => setArticle(editingArticle, { order: Number(e.target.value) })}
-                    />
-                  </div>
-                </div>
-              </>
-            )}
-            <div className="mt-4">
-              <button className="btn btn-primary" disabled={saving || uploading} onClick={save}>
-                Save Changes
-              </button>
-            </div>
-          </div>
-        </>
+      {article !== undefined && (
+        <ArticleEditor key={article ?? 'new'} id={article} categories={categories} articles={articles} close={() => setArticle(undefined)} />
       )}
+      {category !== undefined && <CategoryEditor key={category?._id ?? 'new'} item={category} close={() => setCategory(undefined)} />}
     </div>
   )
 }

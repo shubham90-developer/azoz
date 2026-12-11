@@ -6,6 +6,9 @@ import { workProcessRouter } from "../modules/work-process/routes";
 import { homeFaqRouter } from "../modules/home-faq/routes";
 import { counterRouter } from "../modules/counter/routes";
 import { serviceRouter } from "../modules/services/routes";
+import { projectRouter } from "../modules/projects/route";
+import { trustedClientsRouter } from "../modules/trusted-clients/route";
+import { insightRouter } from "../modules/insights/routes";
 
 const router = Router();
 
@@ -33,6 +36,18 @@ const moduleRoutes = [
   {
     path: "/services",
     route: serviceRouter,
+  },
+  {
+    path: "/projects",
+    route: projectRouter,
+  },
+  {
+    path: "/trusted-clients",
+    route: trustedClientsRouter,
+  },
+  {
+    path: "/insights",
+    route: insightRouter,
   },
 ];
 
