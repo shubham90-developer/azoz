@@ -1,788 +1,541 @@
 // Usage: npm run seed:services   (reads MONGODB_URI from .env)
-// Creates the services below in English + Arabic, and attaches the SAME
-// Cloudinary images / video (set in MEDIA below) to every service and detail.
-// Safe to re-run: a service whose English title already exists is skipped
-// (so nothing you edited or uploaded later is overwritten).
+// Creates the 7 city services in English + Arabic, matching modules/services/model.ts.
+// Safe to re-run: a service whose slug already exists is skipped,
+// so nothing you edited or uploaded later is overwritten.
+//
+// The Arabic text is a translation. Have a native speaker check it.
 import "dotenv/config";
 import mongoose from "mongoose";
+import {
+  ILocalizedMedia,
+  ILocalizedString,
+  ServiceMediaData,
+  ServiceTextData,
+} from "../modules/services/interface";
 import { Service } from "../modules/services/model";
 
-type L = { en: string; ar: string };
-type Detail = { title: L; description: L };
-type Seed = { title: L; desc: L; details: Detail[] };
+type L = ILocalizedString;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Shared media applied to EVERY service (already uploaded to Cloudinary).
-// English and Arabic each have their own file.
-// To leave a slot empty, set its url to "".
-// ─────────────────────────────────────────────────────────────────────────────
-type Media = { url: string; publicId: string };
-type LMedia = { en: Media; ar: Media };
+const l = (en: string, ar: string): L => ({ en, ar });
 
-const CLD = "https://res.cloudinary.com/p3guapbp";
-
-const MEDIA: Record<
-  "iconImg" | "cardImg" | "mainImg" | "bgImage" | "bgVideo" | "detailImg",
-  LMedia
-> = {
-  iconImg: {
-    en: {
-      url: `${CLD}/image/upload/v1795428255/audit-website/services/images/vygrnjlgecog3ypdlq9x.avif`,
-      publicId: "audit-website/services/images/vygrnjlgecog3ypdlq9x",
-    },
-    ar: {
-      url: `${CLD}/image/upload/v1795428256/audit-website/services/images/fjo3sswgxek7vs0nlqmh.avif`,
-      publicId: "audit-website/services/images/fjo3sswgxek7vs0nlqmh",
-    },
-  },
-  cardImg: {
-    en: {
-      url: `${CLD}/image/upload/v1795428260/audit-website/services/images/o2flpqu0dnjmqzinjscu.jpg`,
-      publicId: "audit-website/services/images/o2flpqu0dnjmqzinjscu",
-    },
-    ar: {
-      url: `${CLD}/image/upload/v1795428263/audit-website/services/images/eypyo5g8m9l9qfkumhqb.jpg`,
-      publicId: "audit-website/services/images/eypyo5g8m9l9qfkumhqb",
-    },
-  },
-  mainImg: {
-    en: {
-      url: `${CLD}/image/upload/v1795428267/audit-website/services/images/c2ygcofagroon0eldeb8.jpg`,
-      publicId: "audit-website/services/images/c2ygcofagroon0eldeb8",
-    },
-    ar: {
-      url: `${CLD}/image/upload/v1795428271/audit-website/services/images/ohiicklyyjirtfpscm5v.jpg`,
-      publicId: "audit-website/services/images/ohiicklyyjirtfpscm5v",
-    },
-  },
-  bgImage: {
-    en: {
-      url: `${CLD}/image/upload/v1795428276/audit-website/services/images/i4wr7cqjkgujrp4uqd2g.jpg`,
-      publicId: "audit-website/services/images/i4wr7cqjkgujrp4uqd2g",
-    },
-    ar: {
-      url: `${CLD}/image/upload/v1795428280/audit-website/services/images/oqpnrbymi7uf2dmnzxbt.jpg`,
-      publicId: "audit-website/services/images/oqpnrbymi7uf2dmnzxbt",
-    },
-  },
-  bgVideo: {
-    en: {
-      url: `${CLD}/video/upload/v1795428282/audit-website/services/videos/ntrcpq33lciimmddzhp3.mp4`,
-      publicId: "audit-website/services/videos/ntrcpq33lciimmddzhp3",
-    },
-    ar: {
-      url: `${CLD}/video/upload/v1795428284/audit-website/services/videos/v3ysfkzg7vpvqf7eegox.mp4`,
-      publicId: "audit-website/services/videos/v3ysfkzg7vpvqf7eegox",
-    },
-  },
-  // Image used for every detail item
-  detailImg: {
-    en: {
-      url: `${CLD}/image/upload/v1795428288/audit-website/services/images/evgucxyvegrrtekifnol.jpg`,
-      publicId: "audit-website/services/images/evgucxyvegrrtekifnol",
-    },
-    ar: {
-      url: `${CLD}/image/upload/v1795428291/audit-website/services/images/ymlubne9sppfeipaxakg.jpg`,
-      publicId: "audit-website/services/images/ymlubne9sppfeipaxakg",
-    },
-  },
-};
-
-// Builds { en: [media], ar: [media] }, skipping any language whose url is blank.
-const media = (m: LMedia) => ({
-  en: m.en.url ? [{ ...m.en }] : [],
-  ar: m.ar.url ? [{ ...m.ar }] : [],
+// Local images from the frontend's /public folder. Replace them later from the admin panel.
+const img = (url: string): ILocalizedMedia => ({
+  en: [{ url, publicId: "" }],
+  ar: [{ url, publicId: "" }],
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PER-SERVICE IMAGES: each service and each "what we offer" item gets its own
-// photo. The same URL is used for English and Arabic. Change a photo by editing
-// the keys below (or add your own URL to PHOTOS). Anything without an image
-// falls back to the shared Cloudinary image in MEDIA.
-// NOTE: the frontend must allow images.unsplash.com in next.config (remotePatterns).
-//   cardImg: card on the /services listing   mainImg: image on the service page
-//   bgImage: banner background
-// ─────────────────────────────────────────────────────────────────────────────
-type ServiceImages = { cardImg: string; mainImg: string; bgImage: string };
+const BRAND = l(
+  "ALTHARWANEYA INTERIOR SOLUTIONS – AZOZ OPERABLE WALL UAE",
+  "الثروانية للحلول الداخلية – عزوز للجدران المتحركة الإمارات",
+);
 
-// Free Unsplash photos (images.unsplash.com). Each key is a short description
-// of the photo; the value is the full Unsplash photo id.
-const PHOTOS = {
-  calcDesk: "1626266061368-46a8f578ddd6", // person using calculator at desk
-  lateOffice: "1758520145132-b0ecdb967295", // colleagues working late in office
-  calcPaper: "1710492341412-8b3aee7e70a6", // person holding calculator over paper
-  booksCalendar: "1507831228884-93d43e81a99d", // books and calendar on table
-  docsMeeting: "1758519288948-e3c87d2d78d8", // businessmen discussing documents
-  chartsLaptop: "1758519289013-9442fb2aeac6", // businessmen discussing charts on laptop
-  chartsCafe: "1758519289079-af6450f8b9fc", // businessmen discussing charts in cafe
-  signing: "1758519288480-1489c17b1519", // businessmen signing a document
-  calcPointing: "1713461983836-de0a45009424", // person pointing at calculator
-  deskPerson: "1664382951020-41874ae61a44", // person sitting at a desk
-  macbook: "1511376868136-742c0de8c9a8", // person using laptop
-  laptopTable: "1713946598391-ebf4255cdd64", // man at table in front of laptop
-  oldLedger: "1760307837453-ce60cb209e52", // open ledger with handwritten notes
-  ledgerTables: "1791220154254-88b0dd9188fe", // open ledger with tables on desk
-  ledgerInk: "1780246033063-b058393796a0", // ledger book with inkwell
-  penPaper: "1462642109801-4ac2971a3a51", // pen on lined paper
-  keyboard: "1659012826730-0cd2088ec387", // keyboard close-up
-  creditCard: "1652020503800-0ed3e0021746", // credit card close-up
-  taxForms: "1772588627342-5ec373e236d8", // hands holding tax forms with calculator and laptop
-} as const;
-type PhotoKey = keyof typeof PHOTOS;
+/* ------------------------------------------------------------------ */
+/*  Per-city data                                                      */
+/* ------------------------------------------------------------------ */
 
-const unsplash = (key: PhotoKey, w: number) =>
-  `https://images.unsplash.com/photo-${PHOTOS[key]}?auto=format&fit=crop&w=${w}&q=80`;
-
-const forService = (card: PhotoKey, bg: PhotoKey): ServiceImages => ({
-  cardImg: unsplash(card, 1200),
-  mainImg: unsplash(card, 1200),
-  bgImage: unsplash(bg, 1920),
-});
-
-// Card / service-page image and banner background for each service.
-// Every service has its own photos: no photo is used by two services here.
-const SERVICE_IMAGES: Record<string, ServiceImages> = {
-  "Audit & Assurance": forService("calcDesk", "lateOffice"),
-  "Tax Services": forService("taxForms", "taxForms"),
-  "Advisory Services": forService("docsMeeting", "docsMeeting"),
-  "Consulting Services": forService("chartsCafe", "chartsCafe"),
-  "Accounting & Other Services": forService("deskPerson", "deskPerson"),
-  "Auditing Services": forService("ledgerTables", "ledgerTables"),
-  "Accounting Services": forService("calcPointing", "penPaper"),
-  "Bookkeeping Services": forService("oldLedger", "ledgerInk"),
-  "VAT Consultancy": forService("calcPaper", "calcPaper"),
-  "Corporate Tax Services": forService("booksCalendar", "booksCalendar"),
-  "Tax Consultancy": forService("signing", "signing"),
-  "Financial Reporting": forService("chartsLaptop", "chartsLaptop"),
-  "Payroll Management": forService("creditCard", "creditCard"),
-  "Business Advisory": forService("laptopTable", "laptopTable"),
-  "Accounting Software Support": forService("macbook", "keyboard"),
+type City = {
+  slug: string;
+  n: number; // image number: /img/services/s<n>.webp
+  en: string;
+  ar: string;
+  icon: ServiceTextData["card"]["icon"];
+  cardDesc: L;
+  places: L[]; // areas shown under "Areas We Serve"
+  overviewP2: L;
 };
 
-// "What we offer" image for each detail item, in the same order as the
-// details listed for that service.
-const DETAIL_IMAGES: Record<string, PhotoKey[]> = {
-  "Audit & Assurance": [
-    "calcDesk",
-    "lateOffice",
-    "ledgerTables",
-    "oldLedger",
-    "penPaper",
-    "booksCalendar",
-    "creditCard",
-    "signing",
-  ],
-  "Tax Services": [
-    "taxForms",
-    "calcPaper",
-    "docsMeeting",
-    "chartsLaptop",
-    "booksCalendar",
-    "calcDesk",
-    "chartsCafe",
-  ],
-  "Advisory Services": [
-    "lateOffice",
-    "docsMeeting",
-    "calcPointing",
-    "macbook",
-    "oldLedger",
-  ],
-  "Consulting Services": [
-    "chartsLaptop",
-    "signing",
-    "laptopTable",
-    "chartsCafe",
-    "keyboard",
-  ],
-  "Accounting & Other Services": [
-    "ledgerInk",
-    "ledgerTables",
-    "deskPerson",
-    "penPaper",
-    "creditCard",
-    "booksCalendar",
-    "oldLedger",
-  ],
-  "Auditing Services": ["calcDesk", "lateOffice", "ledgerTables"],
-  "Accounting Services": ["laptopTable", "calcPointing", "booksCalendar"],
-  "Bookkeeping Services": ["keyboard", "oldLedger", "penPaper"],
-  "VAT Consultancy": ["signing", "calcPaper", "taxForms"],
-  "Corporate Tax Services": ["taxForms", "calcPaper", "docsMeeting"],
-  "Tax Consultancy": ["chartsCafe", "signing", "calcDesk"],
-  "Financial Reporting": ["ledgerTables", "chartsLaptop", "calcPointing"],
-  "Payroll Management": ["calcPointing", "creditCard", "calcPaper"],
-  "Business Advisory": ["laptopTable", "chartsLaptop", "chartsCafe"],
-  "Accounting Software Support": ["macbook", "keyboard", "docsMeeting"],
-};
+const CITIES: City[] = [
+  {
+    slug: "operable-wall-abu-dhabi",
+    n: 1,
+    en: "Abu Dhabi",
+    ar: "أبوظبي",
+    icon: "landmark",
+    cardDesc: l(
+      "Advanced operable wall systems in Abu Dhabi for hotels, offices, and commercial spaces.",
+      "أنظمة جدران متحركة متقدمة في أبوظبي للفنادق والمكاتب والمساحات التجارية.",
+    ),
+    places: [l("Abu Dhabi", "أبوظبي")],
+    overviewP2: l(
+      "We proudly serve clients throughout Abu Dhabi and surrounding areas.",
+      "نفخر بخدمة عملائنا في جميع أنحاء أبوظبي والمناطق المحيطة بها.",
+    ),
+  },
+  {
+    slug: "operable-wall-dubai",
+    n: 2,
+    en: "Dubai",
+    ar: "دبي",
+    icon: "building",
+    cardDesc: l(
+      "Smart operable wall installations in Dubai for modern space management needs.",
+      "تركيبات جدران متحركة ذكية في دبي لتلبية احتياجات إدارة المساحات الحديثة.",
+    ),
+    places: [l("Dubai", "دبي")],
+    overviewP2: l(
+      "We proudly serve clients throughout Dubai and surrounding areas.",
+      "نفخر بخدمة عملائنا في جميع أنحاء دبي والمناطق المحيطة بها.",
+    ),
+  },
+  {
+    slug: "operable-wall-sharjah",
+    n: 3,
+    en: "Sharjah",
+    ar: "الشارقة",
+    icon: "library",
+    cardDesc: l(
+      "Flexible and acoustic operable wall solutions tailored for Sharjah businesses.",
+      "حلول جدران متحركة مرنة وعازلة للصوت مصممة خصيصًا لأعمال الشارقة.",
+    ),
+    places: [l("Sharjah", "الشارقة")],
+    overviewP2: l(
+      "We proudly serve clients throughout Sharjah and surrounding areas.",
+      "نفخر بخدمة عملائنا في جميع أنحاء الشارقة والمناطق المحيطة بها.",
+    ),
+  },
+  {
+    slug: "operable-wall-ajman",
+    n: 4,
+    en: "Ajman",
+    ar: "عجمان",
+    icon: "anchor",
+    cardDesc: l(
+      "Premium operable wall solutions in Ajman, delivering flexible space management and acoustic performance.",
+      "حلول جدران متحركة فاخرة في عجمان توفر إدارة مرنة للمساحات وأداءً صوتيًا عاليًا.",
+    ),
+    places: [
+      l("Ajman City", "مدينة عجمان"),
+      l("Al Nuaimiya", "النعيمية"),
+      l("Al Rashidiya", "الراشدية"),
+      l("Al Jurf", "الجرف"),
+      l("Al Mowaihat", "المويهات"),
+      l("Al Rawda", "الروضة"),
+    ],
+    overviewP2: l(
+      "We proudly serve clients throughout Ajman, including Al Nuaimiya, Al Rashidiya, Al Jurf, Al Mowaihat, Al Rawda, and surrounding areas.",
+      "نفخر بخدمة عملائنا في جميع أنحاء عجمان، بما في ذلك النعيمية والراشدية والجرف والمويهات والروضة والمناطق المحيطة بها.",
+    ),
+  },
+  {
+    slug: "operable-wall-ras-al-khaimah",
+    n: 5,
+    en: "Ras Al Khaimah",
+    ar: "رأس الخيمة",
+    icon: "mountain",
+    cardDesc: l(
+      "Premium operable wall solutions in Ras Al Khaimah, offering flexible space management and acoustic privacy.",
+      "حلول جدران متحركة فاخرة في رأس الخيمة توفر إدارة مرنة للمساحات وخصوصية صوتية.",
+    ),
+    places: [l("Ras Al Khaimah", "رأس الخيمة")],
+    overviewP2: l(
+      "We proudly serve clients throughout Ras Al Khaimah and surrounding areas.",
+      "نفخر بخدمة عملائنا في جميع أنحاء رأس الخيمة والمناطق المحيطة بها.",
+    ),
+  },
+  {
+    slug: "operable-wall-fujairah",
+    n: 6,
+    en: "Fujairah",
+    ar: "الفجيرة",
+    icon: "waves",
+    cardDesc: l(
+      "Premium operable wall solutions in Fujairah, delivering flexible space management and acoustic performance.",
+      "حلول جدران متحركة فاخرة في الفجيرة توفر إدارة مرنة للمساحات وأداءً صوتيًا عاليًا.",
+    ),
+    places: [l("Fujairah", "الفجيرة")],
+    overviewP2: l(
+      "We proudly serve clients throughout Fujairah and surrounding areas.",
+      "نفخر بخدمة عملائنا في جميع أنحاء الفجيرة والمناطق المحيطة بها.",
+    ),
+  },
+  {
+    slug: "operable-wall-al-ain",
+    n: 7,
+    en: "Al Ain",
+    ar: "العين",
+    icon: "sprout",
+    cardDesc: l(
+      "Premium operable wall solutions in Al Ain, providing flexible space management and acoustic privacy.",
+      "حلول جدران متحركة فاخرة في العين توفر إدارة مرنة للمساحات وخصوصية صوتية.",
+    ),
+    places: [l("Al Ain", "العين")],
+    overviewP2: l(
+      "We proudly serve clients throughout Al Ain and surrounding areas.",
+      "نفخر بخدمة عملائنا في جميع أنحاء العين والمناطق المحيطة بها.",
+    ),
+  },
+];
 
-// Uses the service's own image if set, otherwise the shared default.
-const pick = (own: string | undefined, fallback: LMedia) =>
-  own
-    ? media({
-        en: { url: own, publicId: "" },
-        ar: { url: own, publicId: "" },
-      })
-    : media(fallback);
+/* ------------------------------------------------------------------ */
+/*  Content shared by every city                                       */
+/* ------------------------------------------------------------------ */
 
-const d = (te: string, ta: string, de: string, da: string): Detail => ({
-  title: { en: te, ar: ta },
-  description: { en: de, ar: da },
-});
+const APPLICATIONS: L[] = [
+  l("Hotels", "الفنادق"),
+  l("Exhibition Centers", "مراكز المعارض"),
+  l("Conference Centers", "مراكز المؤتمرات"),
+  l("Restaurants", "المطاعم"),
+  l("Corporate Offices", "مكاتب الشركات"),
+  l("Auditoriums", "القاعات الكبرى"),
+  l("Educational Institutions", "المؤسسات التعليمية"),
+  l("Government Facilities", "المنشآت الحكومية"),
+  l("Banquet Halls", "قاعات الولائم"),
+  l("Community Centers", "المراكز المجتمعية"),
+  l("Wedding Venues", "قاعات الأفراح"),
+];
 
-const SERVICES: Seed[] = [
+const FEATURES_LABEL = l("Features", "المميزات");
+const SYSTEMS_HEADING = l(
+  "Our Operable Wall Systems",
+  "أنظمة الجدران المتحركة لدينا",
+);
+
+// `name` is the whole bold lead-in; the frontend shows `name` + " " + `text`.
+const SYSTEM_TYPES: ServiceTextData["systemTypes"] = [
   {
-    title: { en: "Audit & Assurance", ar: "التدقيق والتأكيد" },
-    desc: {
-      en: "Reliable financial statements that build trust with banks, investors and authorities.",
-      ar: "قوائم مالية موثوقة تبني الثقة لدى البنوك والمستثمرين والجهات الرسمية.",
-    },
-    details: [
-      d(
-        "External (Statutory) Audit",
-        "التدقيق الخارجي (النظامي)",
-        "Annual audit of financial statements for mainland and free zone companies.",
-        "تدقيق سنوي للقوائم المالية لشركات البر الرئيسي والمناطق الحرة.",
-      ),
-      d(
-        "Internal Audit",
-        "التدقيق الداخلي",
-        "Independent review of your controls, processes and risks.",
-        "مراجعة مستقلة لضوابطك وإجراءاتك ومخاطرك.",
-      ),
-      d(
-        "Special-Purpose Audits",
-        "تدقيق الأغراض الخاصة",
-        "Audits for banks, project funds, grants or specific contracts.",
-        "تدقيق مخصص للبنوك وتمويل المشاريع والمنح أو العقود المحددة.",
-      ),
-      d(
-        "Forensic & Fraud Audits",
-        "التدقيق الجنائي وتدقيق الاحتيال",
-        "Investigation of suspected fraud or financial irregularities.",
-        "التحقيق في حالات الاحتيال المشتبه بها أو المخالفات المالية.",
-      ),
-      d(
-        "Agreed-Upon Procedures",
-        "إجراءات متفق عليها",
-        "Checks tailored to the exact needs of you or a third party.",
-        "فحوصات مصممة وفق الاحتياجات الدقيقة لك أو لطرف ثالث.",
-      ),
-      d(
-        "Review Engagements",
-        "مهام المراجعة المحدودة",
-        "A lighter assurance option for smaller businesses.",
-        "خيار تأكيد أخف مناسب للشركات الصغيرة.",
-      ),
-      d(
-        "AML Compliance Audits",
-        "تدقيق الالتزام بمكافحة غسل الأموال",
-        "Independent review of anti-money laundering and KYC controls.",
-        "مراجعة مستقلة لضوابط مكافحة غسل الأموال واعرف عميلك (KYC).",
-      ),
-      d(
-        "Due Diligence",
-        "العناية الواجبة",
-        "Financial checks before you buy, sell or invest in a business.",
-        "فحوصات مالية قبل شراء نشاط تجاري أو بيعه أو الاستثمار فيه.",
-      ),
+    heading: SYSTEMS_HEADING,
+    name: l(
+      "The Type 100 Operable Wall System",
+      "نظام الجدار المتحرك من النوع 100",
+    ),
+    text: l(
+      "is designed for commercial applications requiring reliable room division, smooth panel movement, and excellent acoustic performance.",
+      "مصمم للتطبيقات التجارية التي تتطلب فصلًا موثوقًا للغرف وحركة سلسة للألواح وأداءً صوتيًا ممتازًا.",
+    ),
+    featuresLabel: FEATURES_LABEL,
+    features: [
+      l("Up to 35dB Acoustic Performance", "أداء صوتي يصل إلى 35 ديسيبل"),
+      l("High-Density Acoustic Core", "قلب صوتي عالي الكثافة"),
+      l("Smooth Sliding Track System", "نظام مسار انزلاقي سلس"),
+      l("Fire-Resistant Materials", "مواد مقاومة للحريق"),
+      l("Custom Finishes Available", "تشطيبات مخصصة متاحة"),
+      l("Durable Aluminum Frame Construction", "هيكل متين من الألومنيوم"),
+      l("Suitable for Large Open Spaces", "مناسب للمساحات المفتوحة الكبيرة"),
     ],
   },
   {
-    title: { en: "Tax Services", ar: "الخدمات الضريبية" },
-    desc: {
-      en: "Corporate Tax and VAT support that keeps you compliant and avoids penalties.",
-      ar: "دعم في ضريبة الشركات وضريبة القيمة المضافة يضمن التزامك ويجنبك الغرامات.",
-    },
-    details: [
-      d(
-        "Corporate Tax",
-        "ضريبة الشركات",
-        "Registration, tax returns and impact assessments under UAE Corporate Tax law.",
-        "التسجيل والإقرارات الضريبية وتقييم الأثر وفق قانون ضريبة الشركات في الإمارات.",
-      ),
-      d(
-        "VAT Services",
-        "خدمات ضريبة القيمة المضافة",
-        "Registration, VAT returns, refunds and voluntary disclosures.",
-        "التسجيل وإقرارات ضريبة القيمة المضافة واسترداد الضريبة والإفصاحات الطوعية.",
-      ),
-      d(
-        "Transfer Pricing",
-        "التسعير التحويلي",
-        "Policies and documentation for transactions between related companies.",
-        "سياسات ومستندات للمعاملات بين الشركات ذات العلاقة.",
-      ),
-      d(
-        "Country-by-Country Reporting",
-        "التقارير الخاصة بكل دولة",
-        "Preparation and filing for large multinational groups.",
-        "إعداد التقارير وتقديمها للمجموعات الكبرى متعددة الجنسيات.",
-      ),
-      d(
-        "Tax Health Check",
-        "مراجعة الوضع الضريبي",
-        "A review of your tax position to find and fix risks early.",
-        "مراجعة لوضعك الضريبي لاكتشاف المخاطر ومعالجتها مبكراً.",
-      ),
-      d(
-        "FTA Audit Support",
-        "دعم تدقيق الهيئة الاتحادية للضرائب",
-        "We prepare and support you during Federal Tax Authority audits.",
-        "نجهّزك وندعمك أثناء عمليات التدقيق التي تجريها الهيئة الاتحادية للضرائب.",
-      ),
-      d(
-        "Tax Planning & Structuring",
-        "التخطيط الضريبي وهيكلة الأعمال",
-        "Efficient and compliant structures for local and cross-border business.",
-        "هياكل فعّالة وملتزمة للأعمال المحلية والعابرة للحدود.",
-      ),
-    ],
-  },
-  {
-    title: { en: "Advisory Services", ar: "الخدمات الاستشارية" },
-    desc: {
-      en: "Better controls, better governance, better decisions.",
-      ar: "ضوابط أفضل، حوكمة أفضل، قرارات أفضل.",
-    },
-    details: [
-      d(
-        "Risk Management & Internal Controls",
-        "إدارة المخاطر والرقابة الداخلية",
-        "Identify key risks and build controls that work.",
-        "تحديد المخاطر الرئيسية وبناء ضوابط فعّالة.",
-      ),
-      d(
-        "Corporate Governance",
-        "حوكمة الشركات",
-        "Board support and governance frameworks that meet best practice.",
-        "دعم مجالس الإدارة وأطر حوكمة تتوافق مع أفضل الممارسات.",
-      ),
-      d(
-        "Financial Management",
-        "الإدارة المالية",
-        "Budgeting, forecasting and cost control support.",
-        "دعم في إعداد الموازنات والتوقعات ومراقبة التكاليف.",
-      ),
-      d(
-        "Business Process Improvement",
-        "تحسين العمليات التشغيلية",
-        "Find gaps, remove delays and add automation.",
-        "اكتشاف الثغرات وإزالة التأخير وإضافة الأتمتة.",
-      ),
-      d(
-        "Fraud Risk Management",
-        "إدارة مخاطر الاحتيال",
-        "Fraud risk assessments and prevention programmes.",
-        "تقييم مخاطر الاحتيال وبرامج الوقاية.",
-      ),
-    ],
-  },
-  {
-    title: { en: "Consulting Services", ar: "خدمات الاستشارات المتخصصة" },
-    desc: {
-      en: "Expert support for the big decisions in your business.",
-      ar: "دعم الخبراء للقرارات الكبرى في أعمالك.",
-    },
-    details: [
-      d(
-        "Business Valuation",
-        "تقييم الأعمال",
-        "Value of a business, its shares or intangible assets.",
-        "تقدير قيمة المنشأة أو أسهمها أو أصولها غير الملموسة.",
-      ),
-      d(
-        "Mergers & Acquisitions",
-        "الاندماج والاستحواذ",
-        "Deal structuring, due diligence and post-deal integration.",
-        "هيكلة الصفقات والعناية الواجبة والدمج بعد إتمام الصفقة.",
-      ),
-      d(
-        "Financial Models & Feasibility Studies",
-        "النماذج المالية ودراسات الجدوى",
-        "Projections and business plans for banks and investors.",
-        "توقعات وخطط أعمال للبنوك والمستثمرين.",
-      ),
-      d(
-        "Family Business & Succession Planning",
-        "الشركات العائلية وتخطيط التعاقب",
-        "Plan the next generation and protect family wealth.",
-        "التخطيط للجيل القادم وحماية ثروة العائلة.",
-      ),
-      d(
-        "IT Audit & Cybersecurity Review",
-        "تدقيق تقنية المعلومات ومراجعة الأمن السيبراني",
-        "Check that your systems and data are secure and well-controlled.",
-        "التأكد من أمان أنظمتك وبياناتك وإحكام الرقابة عليها.",
-      ),
-    ],
-  },
-  {
-    title: {
-      en: "Accounting & Other Services",
-      ar: "المحاسبة والخدمات الأخرى",
-    },
-    desc: {
-      en: "Day-to-day finance support and specialised services.",
-      ar: "دعم مالي يومي وخدمات متخصصة.",
-    },
-    details: [
-      d(
-        "Accounting & Bookkeeping",
-        "المحاسبة ومسك الدفاتر",
-        "Accurate monthly books on Xero, QuickBooks, Zoho or your own system.",
-        "دفاتر شهرية دقيقة على Xero أو QuickBooks أو Zoho أو نظامك الخاص.",
-      ),
-      d(
-        "Financial Statement Preparation",
-        "إعداد القوائم المالية",
-        "IFRS financial statements ready for audit and banks.",
-        "قوائم مالية وفق IFRS جاهزة للتدقيق وللبنوك.",
-      ),
-      d(
-        "Outsourced CFO",
-        "المدير المالي الخارجي",
-        "Senior finance leadership without a full-time cost.",
-        "قيادة مالية عليا دون تكلفة موظف بدوام كامل.",
-      ),
-      d(
-        "Litigation Support",
-        "دعم التقاضي",
-        "Financial expert reports and calculation of damages in disputes.",
-        "تقارير الخبراء الماليين واحتساب التعويضات في النزاعات.",
-      ),
-      d(
-        "Employee Benefit Audits",
-        "تدقيق مزايا الموظفين",
-        "Reviews of end-of-service, pension and benefit schemes.",
-        "مراجعة برامج نهاية الخدمة والتقاعد والمزايا.",
-      ),
-      d(
-        "ESG & Sustainability Reviews",
-        "مراجعات الحوكمة البيئية والاجتماعية والاستدامة",
-        "Support with sustainability reporting and compliance.",
-        "دعم في تقارير الاستدامة والالتزام بمتطلباتها.",
-      ),
-      d(
-        "Liquidation Services",
-        "خدمات التصفية",
-        "Company closure and liquidation reports.",
-        "إغلاق الشركات وتقارير التصفية.",
-      ),
-    ],
-  },
-  {
-    title: { en: "Auditing Services", ar: "خدمات التدقيق" },
-    desc: {
-      en: "Independent audit services that protect owners, support your bank and licensing needs and give stakeholders confidence in your numbers.",
-      ar: "خدمات تدقيق مستقلة تحمي الملاك وتدعم متطلبات البنوك والتراخيص وتمنح أصحاب المصلحة الثقة في أرقامك.",
-    },
-    details: [
-      d(
-        "External Audit",
-        "التدقيق الخارجي",
-        "Statutory and voluntary audits performed to international auditing standards, with a clear and timely report.",
-        "تدقيق نظامي واختياري وفق معايير التدقيق الدولية، مع تقرير واضح يُسلَّم في الوقت المحدد.",
-      ),
-      d(
-        "Internal Audit",
-        "التدقيق الداخلي",
-        "Independent review of your processes and controls to find weaknesses and reduce risk.",
-        "مراجعة مستقلة لإجراءاتك وضوابطك الداخلية لاكتشاف نقاط الضعف وتقليل المخاطر.",
-      ),
-      d(
-        "Free Zone & Regulatory Audits",
-        "تدقيق المناطق الحرة والجهات الرقابية",
-        "Audit reports that meet free zone authority and regulator requirements for licence renewal and compliance.",
-        "تقارير تدقيق تستوفي متطلبات سلطات المناطق الحرة والجهات الرقابية لتجديد الرخص والالتزام.",
-      ),
-    ],
-  },
-  {
-    title: { en: "Accounting Services", ar: "خدمات المحاسبة" },
-    desc: {
-      en: "Accurate, up-to-date accounts and clear financial information, so you always know where your business stands.",
-      ar: "حسابات دقيقة ومحدّثة ومعلومات مالية واضحة، لتعرف دائماً وضع أعمالك المالي.",
-    },
-    details: [
-      d(
-        "Complete Accounting Support",
-        "دعم محاسبي متكامل",
-        "We manage your day-to-day accounting so you can focus on running your business.",
-        "ندير أعمالك المحاسبية اليومية لتتفرغ أنت لإدارة نشاطك.",
-      ),
-      d(
-        "Account Reconciliation",
-        "مطابقة الحسابات",
-        "Bank, supplier and customer accounts reconciled regularly to keep your records accurate.",
-        "مطابقة دورية للحسابات البنكية وحسابات الموردين والعملاء للحفاظ على دقة سجلاتك.",
-      ),
-      d(
-        "Year-End Closing",
-        "الإقفال السنوي",
-        "Adjustments, schedules and closing entries prepared so your year-end is smooth and audit-ready.",
-        "إعداد التسويات والجداول وقيود الإقفال لتمرّ نهاية السنة بسلاسة وتكون جاهزاً للتدقيق.",
-      ),
-    ],
-  },
-  {
-    title: { en: "Bookkeeping Services", ar: "خدمات مسك الدفاتر" },
-    desc: {
-      en: "Reliable day-to-day bookkeeping that keeps every transaction recorded correctly and your records ready for tax and audit.",
-      ar: "مسك دفاتر يومي موثوق يضمن تسجيل كل معاملة بشكل صحيح وإبقاء سجلاتك جاهزة للضرائب والتدقيق.",
-    },
-    details: [
-      d(
-        "Daily Transaction Recording",
-        "تسجيل المعاملات اليومية",
-        "Sales, purchases, receipts and payments recorded accurately and on time.",
-        "تسجيل المبيعات والمشتريات والمقبوضات والمدفوعات بدقة وفي وقتها.",
-      ),
-      d(
-        "Monthly Ledger Maintenance",
-        "إعداد دفاتر الأستاذ الشهرية",
-        "Ledgers reviewed and kept clean every month, with errors corrected quickly.",
-        "مراجعة دفاتر الأستاذ وإبقاؤها منظمة كل شهر مع تصحيح الأخطاء بسرعة.",
-      ),
-      d(
-        "Document Organisation",
-        "تنظيم المستندات",
-        "Invoices and supporting documents sorted and filed for easy access and review.",
-        "ترتيب الفواتير والمستندات الداعمة وحفظها لسهولة الوصول إليها ومراجعتها.",
-      ),
-    ],
-  },
-  {
-    title: { en: "VAT Consultancy", ar: "استشارات ضريبة القيمة المضافة" },
-    desc: {
-      en: "Expert VAT guidance, from registration to returns and Federal Tax Authority queries, so you stay compliant and avoid penalties.",
-      ar: "إرشاد متخصص في ضريبة القيمة المضافة، من التسجيل إلى الإقرارات واستفسارات الهيئة الاتحادية للضرائب، لتبقى ملتزماً وتتجنب الغرامات.",
-    },
-    details: [
-      d(
-        "VAT Registration & Deregistration",
-        "التسجيل وإلغاء التسجيل في ضريبة القيمة المضافة",
-        "We assess whether you must register, handle the application and manage deregistration when needed.",
-        "نقيّم مدى وجوب تسجيلك، ونتولى تقديم الطلب، ونتعامل مع إلغاء التسجيل عند الحاجة.",
-      ),
-      d(
-        "VAT Return Filing",
-        "تقديم إقرارات ضريبة القيمة المضافة",
-        "Periodic VAT returns prepared and filed on time with correct treatment of your transactions.",
-        "إعداد الإقرارات الدورية وتقديمها في موعدها مع المعالجة الصحيحة لمعاملاتك.",
-      ),
-      d(
-        "VAT Health Check & Penalty Support",
-        "مراجعة الالتزام والدعم في الغرامات",
-        "We review your VAT position, fix errors and help resolve or reduce penalties.",
-        "نراجع وضعك الضريبي ونصحح الأخطاء ونساعدك في معالجة الغرامات أو تخفيفها.",
-      ),
-    ],
-  },
-  {
-    title: { en: "Corporate Tax Services", ar: "خدمات ضريبة الشركات" },
-    desc: {
-      en: "End-to-end UAE corporate tax support, from registration and computation to annual return filing.",
-      ar: "دعم متكامل لضريبة الشركات في دولة الإمارات، من التسجيل والاحتساب إلى تقديم الإقرار السنوي.",
-    },
-    details: [
-      d(
-        "Corporate Tax Registration",
-        "التسجيل في ضريبة الشركات",
-        "We register your business with the Federal Tax Authority and set up your tax profile correctly.",
-        "نسجّل منشأتك لدى الهيئة الاتحادية للضرائب ونُعدّ ملفك الضريبي بشكل صحيح.",
-      ),
-      d(
-        "Tax Computation & Return Filing",
-        "احتساب الضريبة وتقديم الإقرار",
-        "Taxable income calculated and annual returns prepared and filed on time.",
-        "احتساب الدخل الخاضع للضريبة وإعداد الإقرارات السنوية وتقديمها في موعدها.",
-      ),
-      d(
-        "Exemptions & Reliefs Advice",
-        "المشورة بشأن الإعفاءات والتسهيلات",
-        "Guidance on exemptions, reliefs and qualifying free zone treatment that may apply to you.",
-        "إرشاد بشأن الإعفاءات والتسهيلات ومعاملة المناطق الحرة المؤهلة التي قد تنطبق عليك.",
-      ),
-    ],
-  },
-  {
-    title: { en: "Tax Consultancy", ar: "الاستشارات الضريبية" },
-    desc: {
-      en: "Practical tax advice and planning that helps you structure your business and transactions and pay only what you owe.",
-      ar: "استشارات وتخطيط ضريبي عملي يساعدك على هيكلة أعمالك ومعاملاتك ودفع ما يترتب عليك فقط.",
-    },
-    details: [
-      d(
-        "Tax Planning",
-        "التخطيط الضريبي",
-        "Legal and practical ways to plan your tax position before decisions are made.",
-        "طرق نظامية وعملية لتخطيط وضعك الضريبي قبل اتخاذ القرارات.",
-      ),
-      d(
-        "Transaction & Structure Advice",
-        "المشورة بشأن المعاملات والهياكل",
-        "Tax review of contracts, restructuring and cross-border transactions.",
-        "مراجعة ضريبية للعقود وإعادة الهيكلة والمعاملات العابرة للحدود.",
-      ),
-      d(
-        "Tax Audit Support",
-        "دعم التدقيق الضريبي",
-        "We represent you in tax audits and prepare the documents authorities ask for.",
-        "نمثّلك في عمليات التدقيق الضريبي ونجهّز المستندات التي تطلبها الجهات المختصة.",
-      ),
-    ],
-  },
-  {
-    title: { en: "Financial Reporting", ar: "التقارير المالية" },
-    desc: {
-      en: "Clear, accurate financial reports prepared to international standards for banks, investors, regulators and management.",
-      ar: "تقارير مالية واضحة ودقيقة تُعدّ وفق المعايير الدولية للبنوك والمستثمرين والجهات الرقابية والإدارة.",
-    },
-    details: [
-      d(
-        "IFRS Financial Statements",
-        "القوائم المالية وفق IFRS",
-        "Annual financial statements prepared in line with IFRS and ready for audit.",
-        "قوائم مالية سنوية تُعدّ وفق المعايير الدولية للتقارير المالية (IFRS) وجاهزة للتدقيق.",
-      ),
-      d(
-        "Management Reports",
-        "التقارير الإدارية",
-        "Monthly or quarterly reports and dashboards that show performance at a glance.",
-        "تقارير ولوحات متابعة شهرية أو ربع سنوية تعرض الأداء بنظرة سريعة.",
-      ),
-      d(
-        "Budgeting & Forecasting",
-        "الموازنات والتوقعات المالية",
-        "Budgets and cash-flow forecasts that help you plan and track your goals.",
-        "موازنات وتوقعات للتدفقات النقدية تساعدك على التخطيط ومتابعة أهدافك.",
-      ),
-    ],
-  },
-  {
-    title: { en: "Payroll Management", ar: "إدارة الرواتب" },
-    desc: {
-      en: "Accurate and timely payroll handled end to end, so your employees are paid correctly and you stay compliant.",
-      ar: "إدارة رواتب دقيقة وفي موعدها من البداية إلى النهاية، لتُصرف مستحقات موظفيك بشكل صحيح وتبقى ملتزماً.",
-    },
-    details: [
-      d(
-        "Salary Calculation & Payslips",
-        "احتساب الرواتب وقسائم الراتب",
-        "Salaries, allowances and deductions calculated accurately, with payslips issued each month.",
-        "احتساب الرواتب والبدلات والخصومات بدقة وإصدار قسائم الراتب كل شهر.",
-      ),
-      d(
-        "Wage Protection System (WPS)",
-        "نظام حماية الأجور",
-        "WPS salary files prepared and submitted on time through your bank.",
-        "إعداد ملفات نظام حماية الأجور وتقديمها في موعدها عبر البنك.",
-      ),
-      d(
-        "End-of-Service Calculation",
-        "احتساب مكافأة نهاية الخدمة",
-        "Gratuity and final settlement calculated in line with UAE labour law.",
-        "احتساب مكافأة نهاية الخدمة والتسوية النهائية وفق قانون العمل في الإمارات.",
-      ),
-    ],
-  },
-  {
-    title: { en: "Business Advisory", ar: "الاستشارات الإدارية" },
-    desc: {
-      en: "Practical financial and business advice that helps you plan, grow and make confident decisions at every stage.",
-      ar: "استشارات مالية وإدارية عملية تساعدك على التخطيط والنمو واتخاذ القرارات بثقة في كل مرحلة.",
-    },
-    details: [
-      d(
-        "Business Plans & Feasibility Studies",
-        "خطط الأعمال ودراسات الجدوى",
-        "Clear plans and feasibility studies for new ventures, expansion and funding applications.",
-        "خطط واضحة ودراسات جدوى للمشاريع الجديدة والتوسع وطلبات التمويل.",
-      ),
-      d(
-        "Financial & Cash-Flow Planning",
-        "التخطيط المالي والتدفقات النقدية",
-        "Forecasting and cash-flow management that keep your business healthy and funded.",
-        "توقعات مالية وإدارة للتدفقات النقدية تحافظ على سلامة أعمالك وتوفر التمويل اللازم.",
-      ),
-      d(
-        "Restructuring & Growth Support",
-        "إعادة الهيكلة ودعم النمو",
-        "Help reorganising your business, entering new markets and growing across borders.",
-        "مساعدتك في إعادة تنظيم أعمالك ودخول أسواق جديدة والنمو عبر الحدود.",
-      ),
-    ],
-  },
-  {
-    title: { en: "Accounting Software Support", ar: "دعم برامج المحاسبة" },
-    desc: {
-      en: "Setup, training and ongoing support for your accounting software, so your books stay accurate and your team works efficiently.",
-      ar: "إعداد وتدريب ودعم مستمر لبرنامج المحاسبة الخاص بك، لتبقى سجلاتك دقيقة ويعمل فريقك بكفاءة.",
-    },
-    details: [
-      d(
-        "Software Setup & Configuration",
-        "إعداد وتهيئة البرنامج",
-        "Chart of accounts, VAT settings and users configured to fit your business.",
-        "إعداد دليل الحسابات وإعدادات ضريبة القيمة المضافة والمستخدمين بما يناسب نشاطك.",
-      ),
-      d(
-        "Data Migration",
-        "نقل البيانات",
-        "Your existing records moved safely into the new system without losing history.",
-        "نقل سجلاتك الحالية بأمان إلى النظام الجديد دون فقدان السجل التاريخي.",
-      ),
-      d(
-        "Staff Training & Ongoing Support",
-        "تدريب الموظفين والدعم المستمر",
-        "Hands-on training and quick help whenever your team has questions or issues.",
-        "تدريب عملي ومساعدة سريعة كلما كان لدى فريقك أسئلة أو مشكلات.",
+    heading: SYSTEMS_HEADING,
+    name: l(
+      "The Type 200 Operable Wall System",
+      "نظام الجدار المتحرك من النوع 200",
+    ),
+    text: l(
+      "is ideal for projects requiring enhanced structural strength and superior acoustic separation.",
+      "مثالي للمشاريع التي تتطلب قوة إنشائية معززة وعزلًا صوتيًا فائقًا.",
+    ),
+    featuresLabel: FEATURES_LABEL,
+    features: [
+      l("Up to 45dB Acoustic Performance", "أداء صوتي يصل إلى 45 ديسيبل"),
+      l("Heavy-Duty Panel Construction", "ألواح بتصميم شديد التحمل"),
+      l("High-Density Acoustic Core", "قلب صوتي عالي الكثافة"),
+      l("Precision Engineering", "هندسة دقيقة"),
+      l("Premium Architectural Finishes", "تشطيبات معمارية فاخرة"),
+      l("Long-Term Durability", "متانة طويلة الأمد"),
+      l(
+        "Commercial and Hospitality Applications",
+        "مناسب للتطبيقات التجارية وقطاع الضيافة",
       ),
     ],
   },
 ];
 
-const run = async () => {
-  const { MONGODB_URI } = process.env;
-  if (!MONGODB_URI) throw new Error("Set MONGODB_URI in .env");
-
-  await mongoose.connect(MONGODB_URI);
-
-  let created = 0;
-  let skipped = 0;
-
-  for (const s of SERVICES) {
-    const exists = await Service.exists({ "title.en": s.title.en });
-    if (exists) {
-      console.log(`- skipped (already exists): ${s.title.en}`);
-      skipped++;
-      continue;
-    }
-    await Service.create({
-      title: s.title,
-      desc: s.desc,
-      details: s.details.map((x, i) => {
-        const key = DETAIL_IMAGES[s.title.en]?.[i];
-        const url = key ? unsplash(key, 1200) : undefined;
-        return { ...x, img: pick(url, MEDIA.detailImg) };
-      }),
-      iconImg: media(MEDIA.iconImg),
-      cardImg: pick(SERVICE_IMAGES[s.title.en]?.cardImg, MEDIA.cardImg),
-      mainImg: pick(SERVICE_IMAGES[s.title.en]?.mainImg, MEDIA.mainImg),
-      bgImage: pick(SERVICE_IMAGES[s.title.en]?.bgImage, MEDIA.bgImage),
-      bgVideo: media(MEDIA.bgVideo),
-    });
-    console.log(`+ created: ${s.title.en}`);
-    created++;
-  }
-
-  console.log(`\nDone. Created ${created}, skipped ${skipped}.`);
-  await mongoose.disconnect();
+const BENEFITS: ServiceTextData["benefits"] = {
+  heading: l(
+    "Benefits Of Operable Wall Systems",
+    "فوائد أنظمة الجدران المتحركة",
+  ),
+  items: [
+    {
+      icon: "layout-grid",
+      title: l("Flexible Space Utilization", "مرونة استخدام المساحة"),
+      text: l(
+        "Quickly transform a large room into multiple functional areas.",
+        "حوّل غرفة كبيرة بسرعة إلى عدة مناطق وظيفية.",
+      ),
+    },
+    {
+      icon: "volume",
+      title: l("Improved Acoustic Control", "تحكم صوتي محسّن"),
+      text: l(
+        "Reduce sound transfer between adjacent spaces with acoustic ratings up to 55dB.",
+        "قلّل انتقال الصوت بين المساحات المتجاورة بتصنيفات صوتية تصل إلى 55 ديسيبل.",
+      ),
+    },
+    {
+      icon: "piggy-bank",
+      title: l("Cost-Effective Space Management", "إدارة اقتصادية للمساحات"),
+      text: l(
+        "Maximize existing floor space without expensive structural modifications.",
+        "استفد إلى أقصى حد من المساحة المتاحة دون تعديلات إنشائية مكلفة.",
+      ),
+    },
+    {
+      icon: "paintbrush",
+      title: l("Modern Aesthetics", "جماليات عصرية"),
+      text: l(
+        "Available in various finishes to complement interior designs.",
+        "متوفر بتشطيبات متنوعة تتناسب مع التصاميم الداخلية.",
+      ),
+    },
+    {
+      icon: "repeat",
+      title: l("Efficient Room Conversion", "تحويل سريع للغرف"),
+      text: l(
+        "Convert conference halls, meeting rooms, banquet spaces, and educational facilities in minutes.",
+        "حوّل قاعات المؤتمرات وغرف الاجتماعات ومساحات الولائم والمرافق التعليمية في دقائق.",
+      ),
+    },
+  ],
 };
 
-run().catch(async (e) => {
-  console.error(e.message);
-  await mongoose.disconnect().catch(() => {});
-  process.exit(1);
+const WHY_CHOOSE_US: ServiceTextData["whyChooseUs"] = {
+  label: l("Why Choose Us", "لماذا تختارنا"),
+  heading: l(
+    "Why Choose ALTHARWANEYA INTERIOR SOLUTIONS – AZOZ OPERABLE WALL UAE?",
+    "لماذا تختار الثروانية للحلول الداخلية – عزوز للجدران المتحركة الإمارات؟",
+  ),
+  items: [
+    {
+      icon: "search",
+      title: l(
+        "We Challenge All Brands in Quality and Competitive Pricing",
+        "نتحدى جميع العلامات التجارية في الجودة والأسعار التنافسية",
+      ),
+      text: l(
+        "Our commitment is to deliver superior operable wall solutions that compete with leading international brands while maintaining highly competitive pricing throughout the UAE.",
+        "التزامنا هو تقديم حلول جدران متحركة متفوقة تنافس العلامات العالمية الرائدة مع الحفاظ على أسعار تنافسية للغاية في جميع أنحاء الإمارات.",
+      ),
+    },
+    {
+      icon: "clipboard-list",
+      title: l("Engineering Excellence", "التميز الهندسي"),
+      text: l(
+        "Every project is designed and installed according to international standards.",
+        "يتم تصميم وتركيب كل مشروع وفق المعايير الدولية.",
+      ),
+    },
+    {
+      icon: "award",
+      title: l(
+        "Specialized Operable Wall Expertise",
+        "خبرة متخصصة في الجدران المتحركة",
+      ),
+      text: l(
+        "Focused exclusively on advanced space management and acoustic partition solutions.",
+        "نركز حصريًا على حلول إدارة المساحات المتقدمة والفواصل الصوتية.",
+      ),
+    },
+    {
+      icon: "volume",
+      title: l("Premium Acoustic Performance", "أداء صوتي متميز"),
+      text: l(
+        "Up to 55dB sound insulation for enhanced privacy and functionality.",
+        "عزل صوتي يصل إلى 55 ديسيبل لخصوصية ووظيفية أفضل.",
+      ),
+    },
+    {
+      icon: "globe",
+      title: l(
+        "UAE-Wide Installation Support",
+        "دعم التركيب في جميع أنحاء الإمارات",
+      ),
+      text: l(
+        "Professional project management and installation services across Abu Dhabi and all Emirates.",
+        "خدمات إدارة المشاريع والتركيب الاحترافية في أبوظبي وجميع الإمارات.",
+      ),
+    },
+    {
+      icon: "settings",
+      title: l("Customized Solutions", "حلول مخصصة"),
+      text: l(
+        "Every system is tailored to project requirements and architectural specifications.",
+        "يتم تصميم كل نظام وفق متطلبات المشروع والمواصفات المعمارية.",
+      ),
+    },
+  ],
+};
+
+// The old seed reused cleaning-service FAQs. These are about operable walls and
+// only repeat facts already on the page. Edit them in the admin panel.
+const FAQ: ServiceTextData["faq"] = {
+  label: l("FAQ", "الأسئلة الشائعة"),
+  heading: l("Frequently asked questions", "الأسئلة المتكررة"),
+  description: l(
+    "Everything you need to know about our operable wall systems. Can't find your answer? We're happy to help.",
+    "كل ما تحتاج إلى معرفته عن أنظمة الجدران المتحركة لدينا. لم تجد إجابتك؟ يسعدنا مساعدتك.",
+  ),
+  items: [
+    {
+      question: l(
+        "How much sound insulation do operable walls provide?",
+        "ما مقدار العزل الصوتي الذي توفره الجدران المتحركة؟",
+      ),
+      answer: l(
+        "It depends on the system. Type 100 offers up to 35dB and Type 200 up to 45dB, and our systems reach up to 55dB for projects that need maximum privacy.",
+        "يعتمد ذلك على النظام. يوفر النوع 100 عزلًا يصل إلى 35 ديسيبل والنوع 200 يصل إلى 45 ديسيبل، وتصل أنظمتنا إلى 55 ديسيبل للمشاريع التي تتطلب أقصى درجات الخصوصية.",
+      ),
+    },
+    {
+      question: l("Can the walls be customised?", "هل يمكن تخصيص الجدران؟"),
+      answer: l(
+        "Yes. Every system is tailored to project requirements and architectural specifications, with custom finishes available.",
+        "نعم. يتم تصميم كل نظام وفق متطلبات المشروع والمواصفات المعمارية، مع توفر تشطيبات مخصصة.",
+      ),
+    },
+    {
+      question: l(
+        "Do you provide installation across the UAE?",
+        "هل تقدمون خدمات التركيب في جميع أنحاء الإمارات؟",
+      ),
+      answer: l(
+        "Yes. We provide project management and installation services across Abu Dhabi and all Emirates.",
+        "نعم. نقدم خدمات إدارة المشاريع والتركيب في أبوظبي وجميع الإمارات.",
+      ),
+    },
+    {
+      question: l(
+        "Are the materials fire-resistant?",
+        "هل المواد مقاومة للحريق؟",
+      ),
+      answer: l(
+        "Our Type 100 system uses fire-resistant materials. Contact our team to discuss the requirements of your project.",
+        "يستخدم نظام النوع 100 لدينا مواد مقاومة للحريق. تواصل مع فريقنا لمناقشة متطلبات مشروعك.",
+      ),
+    },
+  ],
+};
+
+/* ------------------------------------------------------------------ */
+/*  Build one service document                                         */
+/* ------------------------------------------------------------------ */
+
+const build = (c: City, order: number): ServiceTextData & ServiceMediaData => ({
+  slug: c.slug,
+  order,
+  isActive: true,
+
+  card: {
+    title: l("Operable Wall", "جدار متحرك"),
+    tagline: l(c.en, c.ar),
+    description: c.cardDesc,
+    icon: c.icon,
+  },
+
+  hero: {
+    eyebrow: l("ALTHARWANEYA INTERIOR SOLUTIONS", "الثروانية للحلول الداخلية"),
+    heading: l(
+      `Operable Wall ${c.en} | Movable Wall Systems & Acoustic Partitions UAE`,
+      `جدار متحرك ${c.ar} | أنظمة الجدران المتحركة والفواصل الصوتية في الإمارات`,
+    ),
+    paragraph: l(
+      `Looking for Operable Wall ${c.en} solutions? ${BRAND.en} provides Type 100 and Type 200 operable wall systems with up to 55dB acoustic performance for hotels, conference rooms, banquet halls, offices, and commercial spaces across ${c.en}.`,
+      `هل تبحث عن حلول الجدران المتحركة في ${c.ar}؟ توفر ${BRAND.ar} أنظمة الجدران المتحركة من النوع 100 والنوع 200 بأداء صوتي يصل إلى 55 ديسيبل للفنادق وقاعات المؤتمرات وقاعات الولائم والمكاتب والمساحات التجارية في ${c.ar}.`,
+    ),
+    contactButtonLabel: l("Contact Us", "اتصل بنا"),
+    contactButtonHref: "/contact",
+    phone: "+971 2 517 5127",
+  },
+
+  overview: {
+    heading: l("Overview", "نظرة عامة"),
+    paragraphs: [
+      l(
+        `${BRAND.en} delivers premium operable wall systems in ${c.en}, helping businesses create flexible and multifunctional spaces without permanent construction.`,
+        `تقدم ${BRAND.ar} أنظمة جدران متحركة فاخرة في ${c.ar}، تساعد الشركات على إنشاء مساحات مرنة ومتعددة الوظائف دون الحاجة إلى بناء دائم.`,
+      ),
+      c.overviewP2,
+    ],
+  },
+
+  whatIs: {
+    heading: l("What Is An Operable Wall?", "ما هو الجدار المتحرك؟"),
+    text: l(
+      "An operable wall is a movable partition system designed to divide large spaces into smaller spaces whenever required. Unlike fixed walls, operable walls can be opened, stacked, and repositioned to adapt to changing space requirements. Our operable wall systems are widely used in:",
+      "الجدار المتحرك هو نظام فواصل متحركة مصمم لتقسيم المساحات الكبيرة إلى مساحات أصغر عند الحاجة. وعلى عكس الجدران الثابتة، يمكن فتح الجدران المتحركة وتكديسها وإعادة وضعها لتتكيف مع متطلبات المساحة المتغيرة. تُستخدم أنظمة الجدران المتحركة لدينا على نطاق واسع في:",
+    ),
+    applications: APPLICATIONS,
+  },
+
+  systemTypes: SYSTEM_TYPES,
+  benefits: BENEFITS,
+
+  places: {
+    label: l(`Areas We Serve in ${c.en}`, `المناطق التي نخدمها في ${c.ar}`),
+    heading: l(
+      "We provide operable wall installation services throughout:",
+      "نقدم خدمات تركيب الجدران المتحركة في جميع أنحاء:",
+    ),
+    places: c.places,
+  },
+
+  whyChooseUs: WHY_CHOOSE_US,
+  faq: FAQ,
+
+  seo: {
+    metaTitle: l(
+      `Operable Wall ${c.en} | Movable Partitions & Acoustic Walls UAE`,
+      `جدار متحرك ${c.ar} | فواصل متحركة وجدران صوتية في الإمارات`,
+    ),
+    metaDescription: l(
+      `Premium operable wall systems in ${c.en} by ${BRAND.en}. Movable partitions and acoustic sliding folding walls for hotels, offices and commercial spaces.`,
+      `أنظمة جدران متحركة فاخرة في ${c.ar} من ${BRAND.ar}. فواصل متحركة وجدران صوتية منزلقة قابلة للطي للفنادق والمكاتب والمساحات التجارية.`,
+    ),
+  },
+
+  // media
+  cardImage: img(`/img/services/s${c.n}.webp`),
+  heroImage: img(`/img/services/s${c.n}.webp`),
+  overviewPhotos: [
+    {
+      image: img("/img/services/s1.webp"),
+      alt: l(
+        `Meeting room with acoustic operable wall in ${c.en}`,
+        `قاعة اجتماعات بجدار متحرك عازل للصوت في ${c.ar}`,
+      ),
+    },
+    {
+      image: img("/img/services/s2.webp"),
+      alt: l(
+        `Glass operable partition in a conference room in ${c.en}`,
+        `فاصل متحرك زجاجي في قاعة مؤتمرات في ${c.ar}`,
+      ),
+    },
+  ],
+  seoImage: { en: [], ar: [] },
+});
+
+/* ------------------------------------------------------------------ */
+/*  Run                                                                */
+/* ------------------------------------------------------------------ */
+
+export async function seedServices() {
+  for (let i = 0; i < CITIES.length; i++) {
+    const city = CITIES[i];
+
+    if (await Service.exists({ slug: city.slug })) {
+      console.log(`Skipped ${city.slug}`);
+      continue;
+    }
+
+    // create() runs the schema validation (icons, required en/ar, ...) before saving
+    await Service.create(build(city, i + 1));
+    console.log(`Created ${city.slug}`);
+  }
+}
+
+async function main() {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) throw new Error("MONGODB_URI is required");
+
+  try {
+    await mongoose.connect(uri);
+    await seedServices();
+  } finally {
+    await mongoose.disconnect();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
 });
