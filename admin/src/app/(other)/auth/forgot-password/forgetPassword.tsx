@@ -96,9 +96,9 @@ const ForgotPassword = () => {
 
           {/* TEXT */}
           <div className="position-absolute bottom-0 p-5 text-white">
-            <h2 className="fw-bold text-white">Trusted Audit, Tax & Accounting Experts in the UAE</h2>
+            <h2 className="fw-bold text-white">Flexible Operable Wall Solutions in the UAE</h2>
             <p className="mb-0">
-              Accurate audits, VAT and corporate tax compliance, and business advisory to keep your company financially confident.
+              Innovative operable walls and movable partition systems that help you manage space with flexibility, style and performance.
             </p>
           </div>
         </Col>

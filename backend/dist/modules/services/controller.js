@@ -3,390 +3,326 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.updateServicesBanner = exports.getServicesBanner = exports.deleteService = exports.updateService = exports.createService = exports.getServiceById = exports.getServices = void 0;
+exports.deleteService = exports.updateService = exports.createService = exports.getAdminServices = exports.getServiceById = exports.getServices = void 0;
 const mongoose_1 = __importDefault(require("mongoose"));
 const model_1 = require("./model");
 const validation_1 = require("./validation");
 const upload_1 = require("../../middlewares/upload");
 const LANGS = ["en", "ar"];
-const FOLDERS = {
-    image: "audit-website/services/images",
-    video: "audit-website/services/videos",
-};
-const MEDIA_FIELDS = [
-    "iconImg",
-    "cardImg",
-    "mainImg",
-    "bgImage",
-    "bgVideo",
-];
+const FOLDER = "audit-website/services/images";
+// Single-image slots. Multer field names are <key>En and <key>Ar (e.g. cardImageEn).
+const SINGLE_MEDIA = ["cardImage", "heroImage", "seoImage"];
+const suffix = (lang) => (lang === "en" ? "En" : "Ar");
+/* ---------- helpers ---------- */
+const zodMessage = (error) => error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join(", ");
+// Multipart bodies send nested objects as JSON strings. Parse them back
+// so the Zod schemas receive the structure they expect.
 const normalizeBody = (body) => {
-    const result = {};
-    for (const [key, value] of Object.entries(body)) {
-        if (typeof value === "string") {
+    const out = {};
+    for (const [key, value] of Object.entries(body ?? {})) {
+        if (typeof value === "string" && /^[\[{]/.test(value.trim())) {
             try {
-                if (/^[\[{]/.test(value.trim())) {
-                    result[key] = JSON.parse(value);
-                    continue;
-                }
+                out[key] = JSON.parse(value);
+                continue;
             }
             catch {
-                // Keep original value
+                // not valid JSON, keep the raw string and let validation report it
             }
         }
-        result[key] = value;
+        out[key] = value;
     }
-    return result;
+    return out;
 };
-const toMedia = (items) => items.map((item) => ({
-    url: item.url,
-    publicId: item.publicId ?? "",
-}));
-const mediaIds = (items = []) => items.map((item) => item.publicId).filter(Boolean);
-const deleteMedia = async (ids, type) => {
-    await Promise.allSettled(ids.map((id) => (0, upload_1.deleteFromCloudinary)(id, type)));
-};
-const getFiles = (req) => req.files;
-const uploadField = async (files, fieldName, folder, type) => {
-    const selected = files.filter((file) => file.fieldname === fieldName);
+// upload.any() puts every file in one array
+const getFiles = (req) => Array.isArray(req.files) ? req.files : [];
+const plainMedia = (items = []) => items.map((m) => ({ url: m.url, publicId: m.publicId ?? "" }));
+const ids = (items) => items.map((m) => m.publicId).filter(Boolean);
+// Uploads the first image sent under `fieldName`. `uploaded` remembers what was
+// stored so it can be removed again if the request fails later.
+const uploadField = async (files, fieldName, uploaded) => {
+    const selected = files
+        .filter((f) => f.fieldname === fieldName && f.mimetype.startsWith("image/"))
+        .slice(0, 1);
     if (!selected.length)
         return [];
-    const uploaded = await (0, upload_1.uploadMany)(selected, folder, type);
-    return toMedia(uploaded);
+    const result = plainMedia(await (0, upload_1.uploadMany)(selected, FOLDER, "image"));
+    uploaded.push(...ids(result));
+    return result;
 };
-const getMediaType = (field) => field === "bgVideo" ? "video" : "image";
-const getFolder = (field) => field === "bgVideo" ? FOLDERS.video : FOLDERS.image;
-// GET /services
-const getServices = async (_req, res) => {
+const removeFromCloudinary = (publicIds) => Promise.allSettled(publicIds.map((id) => (0, upload_1.deleteFromCloudinary)(id, "image")));
+// Finds every publicId inside a document (used when deleting a service)
+const collectPublicIds = (value, out = []) => {
+    if (Array.isArray(value)) {
+        value.forEach((v) => collectPublicIds(v, out));
+    }
+    else if (value && typeof value === "object") {
+        if (typeof value.publicId === "string" && value.publicId) {
+            out.push(value.publicId);
+        }
+        Object.values(value).forEach((v) => collectPublicIds(v, out));
+    }
+    return out;
+};
+const toPlain = (doc) => {
+    const plain = JSON.parse(JSON.stringify(doc));
+    if (Array.isArray(plain))
+        plain.forEach((p) => delete p.__v);
+    else if (plain)
+        delete plain.__v;
+    return plain;
+};
+// { en, ar } -> the value for one language. If that language is empty
+// (e.g. no Arabic image uploaded) it falls back to English.
+const localize = (value, lang) => {
+    if (Array.isArray(value))
+        return value.map((v) => localize(v, lang));
+    if (value && typeof value === "object") {
+        const keys = Object.keys(value);
+        if (keys.length === 2 && "en" in value && "ar" in value) {
+            const picked = value[lang];
+            const empty = picked === undefined ||
+                picked === "" ||
+                (Array.isArray(picked) && picked.length === 0);
+            return empty ? value.en : picked;
+        }
+        return Object.fromEntries(keys.map((k) => [k, localize(value[k], lang)]));
+    }
+    return value;
+};
+const send = (data, lang) => lang ? localize(data, lang) : data;
+const handleError = (res, error) => {
+    if (error?.code === 11000) {
+        res.status(409).json({
+            status: "error",
+            message: "A service with this slug already exists",
+        });
+        return;
+    }
+    res.status(500).json({ status: "error", message: error.message });
+};
+const checkId = (id, res) => {
+    if (mongoose_1.default.isValidObjectId(id))
+        return true;
+    res.status(400).json({ status: "error", message: "Invalid service id" });
+    return false;
+};
+const readLang = (req, res) => {
+    const parsed = validation_1.langQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+        res
+            .status(400)
+            .json({ status: "error", message: zodMessage(parsed.error) });
+        return { ok: false };
+    }
+    return { ok: true, lang: parsed.data.lang };
+};
+/* ---------- public ---------- */
+// GET /api/services?lang=en|ar
+// Cards for the /services page and the "other services" carousel. Active services only.
+const getServices = async (req, res) => {
     try {
-        const services = await model_1.Service.find().sort({ createdAt: -1 });
+        const q = readLang(req, res);
+        if (!q.ok)
+            return;
+        const services = await model_1.Service.find({ isActive: true })
+            .select("slug order card cardImage")
+            .sort({ order: 1, createdAt: 1 });
         res.status(200).json({
             status: "success",
-            data: services,
+            results: services.length,
+            data: send(toPlain(services), q.lang),
         });
     }
     catch (error) {
-        res.status(500).json({
-            status: "error",
-            message: error.message,
-        });
+        handleError(res, error);
     }
 };
 exports.getServices = getServices;
-// GET /services/:id
+// GET /api/services/:id?lang=en|ar
+// Full detail page. Active services only.
 const getServiceById = async (req, res) => {
     try {
-        if (!mongoose_1.default.isValidObjectId(req.params.id)) {
-            res.status(400).json({
-                status: "error",
-                message: "Invalid service ID",
-            });
+        const id = String(req.params.id);
+        if (!checkId(id, res))
             return;
-        }
-        const service = await model_1.Service.findById(req.params.id);
+        const q = readLang(req, res);
+        if (!q.ok)
+            return;
+        const service = await model_1.Service.findOne({ _id: id, isActive: true });
         if (!service) {
-            res.status(404).json({
-                status: "error",
-                message: "Service not found",
-            });
+            res.status(404).json({ status: "error", message: "Service not found" });
             return;
         }
-        res.status(200).json({
-            status: "success",
-            data: service,
-        });
+        res
+            .status(200)
+            .json({ status: "success", data: send(toPlain(service), q.lang) });
     }
     catch (error) {
-        res.status(500).json({
-            status: "error",
-            message: error.message,
-        });
+        handleError(res, error);
     }
 };
 exports.getServiceById = getServiceById;
-// POST /services
-const createService = async (req, res) => {
+/* ---------- admin (protected by requireAdmin in the route) ---------- */
+// GET /api/services/admin
+// Everything, including inactive services, with both languages.
+const getAdminServices = async (_req, res) => {
     try {
-        const parsed = validation_1.createServiceSchema.safeParse(normalizeBody(req.body));
-        if (!parsed.success) {
-            res.status(400).json({
-                status: "error",
-                message: parsed.error.issues
-                    .map((i) => `${i.path.join(".")}: ${i.message}`)
-                    .join(", "),
-            });
-            return;
-        }
-        const files = getFiles(req) ?? [];
-        const media = {};
-        for (const field of MEDIA_FIELDS) {
-            const type = getMediaType(field);
-            media[field] = {};
-            for (const lang of LANGS) {
-                media[field][lang] = await uploadField(files, `${field}${lang === "en" ? "En" : "Ar"}`, getFolder(field), type);
-            }
-        }
-        const details = await Promise.all(parsed.data.details.map(async (detail, index) => {
-            const img = {};
-            for (const lang of LANGS) {
-                img[lang] = await uploadField(files, `detailImage${lang === "en" ? "En" : "Ar"}_${index}`, FOLDERS.image, "image");
-            }
-            return {
-                ...detail,
-                img,
-            };
-        }));
-        const service = await model_1.Service.create({
-            ...parsed.data,
-            ...media,
-            details,
-        });
-        res.status(201).json({
+        const services = await model_1.Service.find().sort({ order: 1, createdAt: 1 });
+        res.status(200).json({
             status: "success",
-            data: service,
+            results: services.length,
+            data: toPlain(services),
         });
     }
     catch (error) {
-        res.status(500).json({
-            status: "error",
-            message: error.message,
-        });
+        handleError(res, error);
+    }
+};
+exports.getAdminServices = getAdminServices;
+// POST /api/services  (multipart/form-data)
+const createService = async (req, res) => {
+    const uploaded = [];
+    try {
+        const parsed = validation_1.createServiceSchema.safeParse(normalizeBody(req.body));
+        if (!parsed.success) {
+            res
+                .status(400)
+                .json({ status: "error", message: zodMessage(parsed.error) });
+            return;
+        }
+        const files = getFiles(req);
+        const { overviewPhotos = [], ...text } = parsed.data;
+        const media = {};
+        for (const key of SINGLE_MEDIA) {
+            media[key] = { en: [], ar: [] };
+            for (const lang of LANGS) {
+                media[key][lang] = await uploadField(files, `${key}${suffix(lang)}`, uploaded);
+            }
+        }
+        media.overviewPhotos = [];
+        for (let i = 0; i < overviewPhotos.length; i++) {
+            const image = { en: [], ar: [] };
+            for (const lang of LANGS) {
+                image[lang] = await uploadField(files, `overviewPhoto${suffix(lang)}_${i}`, uploaded);
+            }
+            media.overviewPhotos.push({
+                alt: overviewPhotos[i].alt ?? { en: "", ar: "" },
+                image,
+            });
+        }
+        const service = await model_1.Service.create({ ...text, ...media });
+        res.status(201).json({ status: "success", data: service });
+    }
+    catch (error) {
+        await removeFromCloudinary(uploaded); // don't leave orphaned files behind
+        handleError(res, error);
     }
 };
 exports.createService = createService;
-// PATCH /services/:id
+// PATCH /api/services/:id  (multipart/form-data)
+// - text sections that are sent replace the saved ones
+// - a new file for an image slot replaces that slot's image
+// - removePublicIds deletes existing images
+// - to change the overview photos, send the whole `overviewPhotos` array
+//   (existing photos with their _id, new ones without)
 const updateService = async (req, res) => {
+    const uploaded = [];
     try {
-        const { id } = req.params;
-        if (!mongoose_1.default.isValidObjectId(id)) {
-            res.status(400).json({
-                status: "error",
-                message: "Invalid service ID",
-            });
+        const id = String(req.params.id);
+        if (!checkId(id, res))
             return;
-        }
         const parsed = validation_1.updateServiceSchema.safeParse(normalizeBody(req.body));
         if (!parsed.success) {
-            res.status(400).json({
-                status: "error",
-                message: parsed.error.issues
-                    .map((i) => `${i.path.join(".")}: ${i.message}`)
-                    .join(", "),
-            });
+            res
+                .status(400)
+                .json({ status: "error", message: zodMessage(parsed.error) });
             return;
         }
         const service = await model_1.Service.findById(id);
         if (!service) {
-            res.status(404).json({
-                status: "error",
-                message: "Service not found",
-            });
+            res.status(404).json({ status: "error", message: "Service not found" });
             return;
         }
-        const files = getFiles(req) ?? [];
+        const { removePublicIds, overviewPhotos, ...text } = parsed.data;
+        const files = getFiles(req);
         const toDelete = [];
-        // Update text fields
-        if (parsed.data.title)
-            service.title = parsed.data.title;
-        if (parsed.data.desc)
-            service.desc = parsed.data.desc;
-        // Update media fields
-        for (const field of MEDIA_FIELDS) {
-            const type = getMediaType(field);
+        service.set(text);
+        // single image slots
+        for (const key of SINGLE_MEDIA) {
             for (const lang of LANGS) {
-                const uploadName = `${field}${lang === "en" ? "En" : "Ar"}`;
-                const selected = files.filter((file) => file.fieldname === uploadName);
-                if (!selected.length)
-                    continue;
-                const current = service.get(`${field}.${lang}`) ?? [];
-                toDelete.push(...mediaIds(current).map((id) => ({ id, type })));
-                const uploaded = await uploadField(files, uploadName, getFolder(field), type);
-                service.set(`${field}.${lang}`, uploaded);
+                const path = `${key}.${lang}`;
+                const current = plainMedia(service.get(path));
+                const removed = current.filter((m) => removePublicIds.includes(m.publicId));
+                let next = current.filter((m) => !removePublicIds.includes(m.publicId));
+                toDelete.push(...ids(removed));
+                const added = await uploadField(files, `${key}${suffix(lang)}`, uploaded);
+                if (added.length) {
+                    toDelete.push(...ids(next));
+                    next = added;
+                }
+                service.set(path, next);
             }
         }
-        // Update details while preserving existing detail images
-        if (parsed.data.details) {
-            const oldDetails = service.details;
-            const newDetails = [];
-            for (let i = 0; i < parsed.data.details.length; i++) {
-                const detail = parsed.data.details[i];
-                const oldDetail = oldDetails.find((item) => detail._id && item._id.toString() === detail._id) ?? oldDetails[i];
-                const img = {
-                    en: oldDetail?.img?.en ?? [],
-                    ar: oldDetail?.img?.ar ?? [],
-                };
+        // overview photos
+        if (overviewPhotos) {
+            const old = service.get("overviewPhotos") ?? [];
+            const oldById = new Map(old.map((p) => [String(p._id), p]));
+            const next = [];
+            for (let i = 0; i < overviewPhotos.length; i++) {
+                const item = overviewPhotos[i];
+                const prev = item._id ? oldById.get(item._id) : undefined;
+                const image = { en: [], ar: [] };
                 for (const lang of LANGS) {
-                    const uploadName = `detailImage${lang === "en" ? "En" : "Ar"}_${i}`;
-                    const selected = files.filter((file) => file.fieldname === uploadName);
-                    if (!selected.length)
-                        continue;
-                    toDelete.push(...mediaIds(img[lang]).map((id) => ({
-                        id,
-                        type: "image",
-                    })));
-                    img[lang] = await uploadField(files, uploadName, FOLDERS.image, "image");
+                    const current = plainMedia(prev?.image?.[lang]);
+                    const removed = current.filter((m) => removePublicIds.includes(m.publicId));
+                    let kept = current.filter((m) => !removePublicIds.includes(m.publicId));
+                    toDelete.push(...ids(removed));
+                    const added = await uploadField(files, `overviewPhoto${suffix(lang)}_${i}`, uploaded);
+                    if (added.length) {
+                        toDelete.push(...ids(kept));
+                        kept = added;
+                    }
+                    image[lang] = kept;
                 }
-                newDetails.push({
-                    ...detail,
-                    img,
+                next.push({
+                    ...(prev ? { _id: prev._id } : {}),
+                    alt: item.alt ?? prev?.alt ?? { en: "", ar: "" },
+                    image,
                 });
             }
-            // Delete images belonging to removed details
-            const retainedIds = new Set(newDetails.flatMap((detail) => [
-                ...mediaIds(detail.img.en),
-                ...mediaIds(detail.img.ar),
-            ]));
-            for (const oldDetail of oldDetails) {
-                for (const lang of LANGS) {
-                    for (const id of mediaIds(oldDetail.img[lang])) {
-                        if (!retainedIds.has(id)) {
-                            toDelete.push({ id, type: "image" });
-                        }
-                    }
-                }
-            }
-            service.details = newDetails;
+            // photos that were left out of the array are deleted
+            const keptIds = new Set(overviewPhotos.map((p) => p._id).filter(Boolean));
+            old
+                .filter((p) => !keptIds.has(String(p._id)))
+                .forEach((p) => toDelete.push(...collectPublicIds(p)));
+            service.set("overviewPhotos", next);
         }
         await service.save();
-        await Promise.allSettled(toDelete.map(({ id, type }) => (0, upload_1.deleteFromCloudinary)(id, type)));
-        res.status(200).json({
-            status: "success",
-            data: service,
-        });
+        await removeFromCloudinary(toDelete);
+        res.status(200).json({ status: "success", data: service });
     }
     catch (error) {
-        res.status(500).json({
-            status: "error",
-            message: error.message,
-        });
+        await removeFromCloudinary(uploaded);
+        handleError(res, error);
     }
 };
 exports.updateService = updateService;
-// DELETE /services/:id
+// DELETE /api/services/:id  (also deletes its images from Cloudinary)
 const deleteService = async (req, res) => {
     try {
-        const { id } = req.params;
-        if (!mongoose_1.default.isValidObjectId(id)) {
-            res.status(400).json({
-                status: "error",
-                message: "Invalid service ID",
-            });
+        const id = String(req.params.id);
+        if (!checkId(id, res))
             return;
-        }
         const service = await model_1.Service.findByIdAndDelete(id);
         if (!service) {
-            res.status(404).json({
-                status: "error",
-                message: "Service not found",
-            });
+            res.status(404).json({ status: "error", message: "Service not found" });
             return;
         }
-        for (const field of MEDIA_FIELDS) {
-            const type = getMediaType(field);
-            for (const lang of LANGS) {
-                await deleteMedia(mediaIds(service.get(`${field}.${lang}`)), type);
-            }
-        }
-        for (const detail of service.details) {
-            for (const lang of LANGS) {
-                await deleteMedia(mediaIds(detail.img[lang]), "image");
-            }
-        }
-        res.status(200).json({
-            status: "success",
-            message: "Service deleted successfully",
-        });
+        await removeFromCloudinary(collectPublicIds(toPlain(service)));
+        res.status(200).json({ status: "success", message: "Service deleted" });
     }
     catch (error) {
-        res.status(500).json({
-            status: "error",
-            message: error.message,
-        });
+        handleError(res, error);
     }
 };
 exports.deleteService = deleteService;
-// ---------------------------------------------------------------------------
-// Services page banner (singleton)
-// ---------------------------------------------------------------------------
-const bannerDefaults = {
-    title: {
-        en: "Professional Accounting, Tax & Business Services",
-        ar: "خدمات المحاسبة والضرائب والأعمال المهنية",
-    },
-    subtitle: {
-        en: "Tax, accounting, audit and company formation under one roof, across borders. Six groups, one senior team, and the same people from the first call to the filing.",
-        ar: "الضرائب والمحاسبة والتدقيق وتأسيس الشركات تحت سقف واحد وعبر الحدود. ست مجموعات، وفريق واحد من كبار الخبراء، ونفس الأشخاص من أول مكالمة حتى تقديم الإقرارات.",
-    },
-    bgImage: { en: [], ar: [] },
-};
-// Returns the banner document, creating it with defaults on first use.
-const ensureBanner = () => model_1.ServicesBanner.findOneAndUpdate({}, { $setOnInsert: bannerDefaults }, { upsert: true, returnDocument: "after", setDefaultsOnInsert: true });
-// GET /services/page-banner
-const getServicesBanner = async (_req, res) => {
-    try {
-        const banner = await ensureBanner();
-        res.status(200).json({
-            status: "success",
-            data: banner,
-        });
-    }
-    catch (error) {
-        res.status(500).json({
-            status: "error",
-            message: error.message,
-        });
-    }
-};
-exports.getServicesBanner = getServicesBanner;
-// PATCH /services/page-banner
-const updateServicesBanner = async (req, res) => {
-    try {
-        const parsed = validation_1.updateServicesBannerSchema.safeParse(normalizeBody(req.body));
-        if (!parsed.success) {
-            res.status(400).json({
-                status: "error",
-                message: parsed.error.issues
-                    .map((i) => `${i.path.join(".")}: ${i.message}`)
-                    .join(", "),
-            });
-            return;
-        }
-        const banner = await ensureBanner();
-        if (!banner) {
-            res.status(500).json({
-                status: "error",
-                message: "Services banner could not be created",
-            });
-            return;
-        }
-        // upload.fields() puts files in an object keyed by field name.
-        const files = Object.values((req.files ?? {})).flat();
-        const toDelete = [];
-        if (parsed.data.title)
-            banner.title = parsed.data.title;
-        if (parsed.data.subtitle)
-            banner.subtitle = parsed.data.subtitle;
-        for (const lang of LANGS) {
-            const uploadName = `bgImage${lang === "en" ? "En" : "Ar"}`;
-            if (!files.some((file) => file.fieldname === uploadName))
-                continue;
-            const current = banner.get(`bgImage.${lang}`) ?? [];
-            toDelete.push(...mediaIds(current));
-            const uploaded = await uploadField(files, uploadName, "audit-website/services/banner", "image");
-            banner.set(`bgImage.${lang}`, uploaded);
-        }
-        await banner.save();
-        await deleteMedia(toDelete, "image");
-        res.status(200).json({
-            status: "success",
-            data: banner,
-        });
-    }
-    catch (error) {
-        res.status(500).json({
-            status: "error",
-            message: error.message,
-        });
-    }
-};
-exports.updateServicesBanner = updateServicesBanner;

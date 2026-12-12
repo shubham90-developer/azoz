@@ -11,12 +11,29 @@ const adminSchema = new mongoose_1.Schema({
         lowercase: true,
         trim: true,
     },
-    // select:false -> never returned unless explicitly requested with .select("+password")
+    // select:false -> never returned unless asked for with .select("+password")
     password: { type: String, required: true, select: false },
     role: { type: String, enum: ["admin"], default: "admin" },
     status: { type: String, enum: ["active", "disabled"], default: "active" },
-    // tokens issued before this moment are rejected (set on password/email change)
+    // tokens issued before this moment are rejected (read by middlewares/auth.ts)
     credentialsChangedAt: { type: Date },
+    // ---- 2-step sign-in (email OTP) ----
+    signinOtpHash: { type: String, select: false },
+    signinOtpExpiresAt: { type: Date, select: false },
+    signinOtpSentAt: { type: Date, select: false },
+    signinOtpAttempts: { type: Number, default: 0, select: false },
+    // ---- forgot password (email OTP) ----
+    resetOtpHash: { type: String, select: false },
+    resetOtpExpiresAt: { type: Date, select: false },
+    resetOtpSentAt: { type: Date, select: false },
+    resetOtpAttempts: { type: Number, default: 0, select: false },
+    // ---- change email/password from Settings (email OTP) ----
+    pendingOtpHash: { type: String, select: false },
+    pendingOtpExpiresAt: { type: Date, select: false },
+    pendingOtpSentAt: { type: Date, select: false },
+    pendingOtpAttempts: { type: Number, default: 0, select: false },
+    pendingNewEmail: { type: String, select: false },
+    pendingNewPasswordHash: { type: String, select: false },
 }, { timestamps: true });
 exports.Admin = (0, mongoose_1.model)("Admin", adminSchema);
 const toPublicAdmin = (a) => ({

@@ -17,50 +17,23 @@ const localizedMedia = {
 const ctaSchema = new mongoose_1.Schema({
     label: localizedString,
     href: localizedString,
-    variant: {
-        type: String,
-        enum: ["primary", "secondary"],
-        required: true,
-    },
 }, { _id: false });
-const ftaCardSchema = new mongoose_1.Schema({
-    line1: localizedString,
-    line2: localizedString,
-    licenseNumber: localizedString,
-}, { _id: false });
-const partnerCardSchema = new mongoose_1.Schema({
-    title: localizedString,
-    subtitle: localizedString,
-}, { _id: false });
-const experienceCardSchema = new mongoose_1.Schema({
+const statSchema = new mongoose_1.Schema({
     value: localizedString,
-    label: localizedString,
-    tagline: localizedString,
-}, { _id: false });
-const reviewRatingSchema = new mongoose_1.Schema({
-    platform: {
-        type: String,
-        enum: ["google", "trustpilot"],
-        required: true,
-    },
-    score: { type: Number, required: true, min: 0, max: 5 },
     label: localizedString,
 }, { _id: false });
 const bannerSchema = new mongoose_1.Schema({
-    establishmentYear: localizedString,
+    eyebrow: localizedString,
+    titleStart: localizedString,
     titleHighlight: localizedString,
-    titleRest: localizedString,
-    intro: localizedString,
-    speakLabel: localizedString,
-    primaryCta: { type: ctaSchema, required: true },
-    secondaryCta: { type: ctaSchema, required: true },
-    ftaCard: { type: ftaCardSchema, required: true },
-    partnerCard: { type: partnerCardSchema, required: true },
-    experienceCard: { type: experienceCardSchema, required: true },
-    reviewRatings: { type: [reviewRatingSchema], default: [] },
-    trustedNote: localizedString,
+    titleEnd: localizedString,
+    description: localizedString,
+    cta: { type: ctaSchema, required: true },
+    sideNote: localizedString,
+    stats: { type: [statSchema], default: [] },
+    verticalText: localizedString,
+    order: { type: Number, default: 0 },
     bgImages: localizedMedia,
     bgVideos: localizedMedia,
-    posterImage: localizedMedia,
 }, { timestamps: true });
 exports.Banner = (0, mongoose_1.model)("Banner", bannerSchema);

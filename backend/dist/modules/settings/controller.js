@@ -1,46 +1,41 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateSettings = exports.getSettings = void 0;
+const zod_1 = require("zod");
 const model_1 = require("./model");
 const upload_1 = require("../../middlewares/upload");
-const defaults = {
-    singleton: "site-settings",
-    companyName: {
-        en: "Ahmed Al Mazroei Auditing & Accounting",
-        ar: "أحمد المزروعي للتدقيق والمحاسبة",
-    },
-    tagline: { en: "Auditing & Accounting", ar: "التدقيق والمحاسبة" },
-    address: {
-        en: "M-02, Building #19, Seashell Building, Medina St - Al Khalidiyah - W9 - Abu Dhabi",
-        ar: "أبوظبي، الخالدية، شارع المدينة، مبنى سي شيل 19، مكتب M-02",
-    },
-    officeHours: { en: "UAE business hours", ar: "ساعات العمل في الإمارات" },
-    footerDescription: {
-        en: "Professional audit, tax and accounting services in the UAE.",
-        ar: "خدمات التدقيق والضرائب والمحاسبة في الإمارات.",
-    },
-    copyright: {
-        en: "© 2026. All rights reserved.",
-        ar: "© ٢٠٢٦. جميع الحقوق محفوظة.",
-    },
-    footerQuickLinksTitle: { en: "Quick Links", ar: "روابط سريعة" },
-    footerServicesTitle: { en: "Our Services", ar: "خدماتنا" },
-    footerContactTitle: { en: "Contact Us", ar: "اتصل بنا" },
-    headerFollowTitle: { en: "FOLLOW US", ar: "تابعونا" },
-    whatsappCta: { en: "Chat with us anytime", ar: "تواصل معنا في أي وقت" },
-    phone: "+97156 742 3428",
-    alternatePhone: "+971 52 178 6209",
-    email: "info@almazroeiaudit.com",
-    whatsapp: "+971521786209",
-    googleMapsUrl: "",
-    mapEmbedUrl: "",
-    socials: { instagram: "", facebook: "", youtube: "", linkedin: "", x: "" },
+const FILTER = { singleton: "site-settings" };
+const text = zod_1.z.string().max(3000);
+const localized = zod_1.z.object({ en: text, ar: text });
+// blocks javascript: and data: links
+const href = zod_1.z
+    .string()
+    .trim()
+    .max(1000)
+    .refine((v) => !v || /^(\/|#|https?:\/\/|mailto:|tel:)/i.test(v), "Invalid link: start with /, # or http(s)://");
+const links = zod_1.z.array(zod_1.z.object({ label: localized, href })).max(20);
+const shape = {
+    socials: zod_1.z.object(Object.fromEntries(model_1.socialKeys.map((k) => [k, href.default("")]))),
+    serviceCards: zod_1.z
+        .array(zod_1.z.object({ label: localized, tag: localized, href, image: href }))
+        .max(12),
 };
-const getOrCreate = () => model_1.SiteSettingsModel.findOneAndUpdate({ singleton: "site-settings" }, { $setOnInsert: defaults }, { upsert: true, returnDocument: "after", setDefaultsOnInsert: true });
+model_1.localizedKeys.forEach((k) => (shape[k] = localized));
+model_1.stringKeys.forEach((k) => (shape[k] = k.endsWith("Url") && k !== "mapEmbedUrl" ? href : text.trim()));
+model_1.linkKeys.forEach((k) => (shape[k] = links));
+const schema = zod_1.z.object(shape).partial();
+// Creates the document once, and adds new fields to a document saved earlier.
+// lean() reads the stored data without schema defaults, so missing fields are detected.
+const getOrCreate = async () => {
+    const raw = await model_1.SiteSettings.findOneAndUpdate(FILTER, { $setOnInsert: model_1.defaults }, { upsert: true, returnDocument: "after" }).lean();
+    const missing = Object.entries(model_1.defaults).filter(([key]) => raw?.[key] === undefined);
+    if (missing.length)
+        await model_1.SiteSettings.updateOne(FILTER, { $set: Object.fromEntries(missing) });
+    return model_1.SiteSettings.findOne(FILTER);
+};
 const getSettings = async (_req, res) => {
     try {
-        const data = await getOrCreate();
-        res.json({ success: true, data });
+        res.json({ success: true, data: await getOrCreate() });
     }
     catch {
         res
@@ -49,93 +44,47 @@ const getSettings = async (_req, res) => {
     }
 };
 exports.getSettings = getSettings;
-const localizedKeys = [
-    "companyName",
-    "tagline",
-    "address",
-    "officeHours",
-    "footerDescription",
-    "copyright",
-    "footerQuickLinksTitle",
-    "footerServicesTitle",
-    "footerContactTitle",
-    "headerFollowTitle",
-    "whatsappCta",
-];
-const stringKeys = [
-    "phone",
-    "alternatePhone",
-    "email",
-    "whatsapp",
-    "googleMapsUrl",
-    "mapEmbedUrl",
-];
 const updateSettings = async (req, res) => {
+    const uploaded = [];
+    const fail = (status, message) => res.status(status).json({ success: false, message });
     try {
+        let body = req.body;
+        if (typeof body?.data === "string")
+            body = JSON.parse(body.data);
+        // accept the whole <iframe> code for the map and keep only its src
+        if (typeof body?.mapEmbedUrl === "string")
+            body.mapEmbedUrl =
+                /src="([^"]+)"/.exec(body.mapEmbedUrl)?.[1] ?? body.mapEmbedUrl;
+        const parsed = schema.safeParse(body);
+        if (!parsed.success)
+            return fail(400, parsed.error.issues
+                .map((i) => `${i.path.join(".")}: ${i.message}`)
+                .join(", "));
         const current = await getOrCreate();
-        if (!current)
-            throw new Error("Settings not found");
-        const input = typeof req.body.data === "string" ? JSON.parse(req.body.data) : req.body;
-        const update = {};
-        for (const key of localizedKeys)
-            if (input[key] !== undefined) {
-                if (typeof input[key]?.en !== "string" ||
-                    typeof input[key]?.ar !== "string")
-                    return res
-                        .status(400)
-                        .json({ success: false, message: `Invalid ${key}` });
-                update[key] = input[key];
-            }
-        for (const key of stringKeys)
-            if (input[key] !== undefined) {
-                if (typeof input[key] !== "string")
-                    return res
-                        .status(400)
-                        .json({ success: false, message: `Invalid ${key}` });
-                update[key] = input[key];
-            }
-        if (input.socials !== undefined) {
-            if (!input.socials ||
-                typeof input.socials.instagram !== "string" ||
-                typeof input.socials.facebook !== "string" ||
-                typeof input.socials.youtube !== "string" ||
-                typeof input.socials.linkedin !== "string" ||
-                typeof input.socials.x !== "string")
-                return res
-                    .status(400)
-                    .json({ success: false, message: "Invalid socials" });
-            update.socials = input.socials;
+        const update = { ...parsed.data };
+        const files = (req.files ?? {});
+        const replaced = [];
+        for (const key of model_1.mediaKeys) {
+            const file = files[key]?.[0];
+            if (!file)
+                continue;
+            if (!file.mimetype.startsWith("image/"))
+                return fail(400, "Only images are allowed");
+            const result = await (0, upload_1.uploadBuffer)(file.buffer, "azoz/site-settings", "image");
+            uploaded.push(result.publicId);
+            update[key] = result;
+            const old = current?.get(key)
+                ?.publicId;
+            if (old)
+                replaced.push(old);
         }
-        const files = req.files;
-        const uploaded = [];
-        try {
-            for (const field of ["logo", "footerLogo", "favicon"]) {
-                const file = files?.[field]?.[0];
-                if (!file)
-                    continue;
-                if (!file.mimetype.startsWith("image/"))
-                    return res
-                        .status(400)
-                        .json({ success: false, message: "Only images allowed" });
-                const result = await (0, upload_1.uploadBuffer)(file.buffer, "audit/site-settings", "image");
-                uploaded.push(result);
-                update[field] = result;
-            }
-            const data = await model_1.SiteSettingsModel.findOneAndUpdate({ singleton: "site-settings" }, { $set: update }, { returnDocument: "after", runValidators: true });
-            for (const field of ["logo", "footerLogo", "favicon"])
-                if (update[field] && current[field]?.publicId)
-                    await (0, upload_1.deleteFromCloudinary)(current[field].publicId, "image").catch(() => undefined);
-            res.json({ success: true, message: "Settings updated", data });
-        }
-        catch (e) {
-            await Promise.all(uploaded.map((x) => (0, upload_1.deleteFromCloudinary)(x.publicId, "image").catch(() => undefined)));
-            throw e;
-        }
+        const data = await model_1.SiteSettings.findOneAndUpdate(FILTER, { $set: update }, { returnDocument: "after", runValidators: true });
+        replaced.forEach((id) => void (0, upload_1.deleteFromCloudinary)(id, "image").catch(() => undefined));
+        res.json({ success: true, message: "Settings updated", data });
     }
     catch {
-        res
-            .status(500)
-            .json({ success: false, message: "Unable to update settings" });
+        uploaded.forEach((id) => void (0, upload_1.deleteFromCloudinary)(id, "image").catch(() => undefined));
+        fail(500, "Unable to update settings");
     }
 };
 exports.updateSettings = updateSettings;

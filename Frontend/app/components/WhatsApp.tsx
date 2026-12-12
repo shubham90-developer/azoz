@@ -4,14 +4,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { FaWhatsapp } from "react-icons/fa";
 import { FiArrowUp, FiPhone } from "react-icons/fi";
 import ChatBot from "./ChatBot";
+import { useSite } from "@/store/settingApi";
 
-/* ---------- Config (PLACEHOLDERS: replace with your real details) ---------- */
+/* ---------- Config: the number comes from Website Settings ---------- */
 
-const PHONE = "+91 85510 29898";
 const MESSAGE = "Hello, I would like to know more about your services.";
-
-// wa.me and tel: need digits only, so spaces and "+" are stripped
-const digits = PHONE.replace(/\D/g, "");
 
 /* ---------- Single floating button ---------- */
 
@@ -52,6 +49,10 @@ const Fab = ({
 /* ---------- Floating stack ---------- */
 
 const FloatingContact = () => {
+  const { site, tr } = useSite();
+  // wa.me and tel: need digits only, so spaces and "+" are stripped
+  const digits = (site?.whatsapp ?? "").replace(/\D/g, "");
+  const callDigits = (site?.phone ?? "").replace(/\D/g, "") || digits;
   const [showTop, setShowTop] = useState(false); // scroll to top button
 
   // Scroll to top button: visible after 300px of scrolling
@@ -82,7 +83,7 @@ const FloatingContact = () => {
       {/* WhatsApp */}
       <Fab
         href={`https://wa.me/${digits}?text=${encodeURIComponent(MESSAGE)}`}
-        label="Chat on WhatsApp"
+        label={tr(site?.whatsappCta) || "WhatsApp"}
         external
         className="h-14 w-14 bg-[#25D366] shadow-[0_8px_30px_rgba(37,211,102,0.4)] group-hover:bg-[#20bd5a] sm:h-16 sm:w-16"
       >
@@ -91,7 +92,7 @@ const FloatingContact = () => {
 
       {/* Call */}
       <Fab
-        href={`tel:+${digits}`}
+        href={`tel:+${callDigits}`}
         label="Call us"
         className="h-14 w-14 bg-[#334a6b] shadow-[0_8px_30px_rgba(26,45,94,0.35)] group-hover:bg-[#1a2d5e] sm:h-16 sm:w-16"
       >

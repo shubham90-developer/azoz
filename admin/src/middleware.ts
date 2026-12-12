@@ -24,7 +24,7 @@ const isExpired = (token: string): boolean => {
 
 // TEMPORARY: true = skip sign-in and go straight to the dashboard. Set to false to turn sign-in back on.
 // (Restart `next dev` after changing it.)
-const AUTH_DISABLED = true
+const AUTH_DISABLED = false
 
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl

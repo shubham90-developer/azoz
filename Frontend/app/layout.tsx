@@ -30,19 +30,21 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${montserrat.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
-        <StoreProvider>
-          <TopBar />
+        <Suspense fallback={null}>
+          <StoreProvider>
+            <TopBar />
 
-          <Suspense fallback={<div className="h-20" />}>
-            <Navbar />
-          </Suspense>
+            <Suspense fallback={<div className="h-20" />}>
+              <Navbar />
+            </Suspense>
 
-          <main className="flex-1">{children}</main>
+            <main className="flex-1">{children}</main>
 
-          <WhatsApp />
-          <PrivacyModel />
-          <Footer />
-        </StoreProvider>
+            <WhatsApp />
+            <PrivacyModel />
+            <Footer />
+          </StoreProvider>
+        </Suspense>
       </body>
     </html>
   );

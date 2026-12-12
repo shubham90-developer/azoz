@@ -9,10 +9,13 @@ import { servicesApi } from "./servicesApi";
 import { insightsApi } from "./insightsApi";
 import { projectsApi } from "./projectsAPi";
 
+import { siteSettingsApi } from "./settingApi";
+
 // A function (not a single shared store) so every request/render tree gets its own store
 export const makeStore = () =>
   configureStore({
     reducer: {
+      [siteSettingsApi.reducerPath]: siteSettingsApi.reducer,
       [bannerApi.reducerPath]: bannerApi.reducer,
       [trustedClientsApi.reducerPath]: trustedClientsApi.reducer,
       [homeAboutApi.reducerPath]: homeAboutApi.reducer,
@@ -25,6 +28,7 @@ export const makeStore = () =>
     },
     middleware: (getDefault) =>
       getDefault().concat(
+        siteSettingsApi.middleware,
         bannerApi.middleware,
         trustedClientsApi.middleware,
         homeAboutApi.middleware,

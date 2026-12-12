@@ -1,8 +1,7 @@
 'use client'
 import React, { useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
-import RichTextEditor from '@/components/RichTextEditor'
-import { useGetSiteSettingsQuery, useUpdateSiteSettingsMutation, type SiteSettings } from '@/store/siteSettingsApi'
+import { useGetSiteSettingsQuery, useUpdateSiteSettingsMutation, type SiteSettings } from '@/store/settingsApi'
 type Lang = 'en' | 'ar'
 const langs = [
   { code: 'en', name: 'English', dir: 'ltr' },
@@ -20,15 +19,71 @@ const localizedFields = [
   'footerContactTitle',
   'headerFollowTitle',
   'whatsappCta',
+  'footerHeading',
+  'quoteLabel',
+  'catalogueLabel',
+  'menuEyebrow',
+  'menuTitle',
+  'menuText',
+  'menuCta',
+  'viewAllText',
 ] as const
-const simpleFields = ['phone', 'alternatePhone', 'email', 'whatsapp', 'googleMapsUrl'] as const
-const socialFields = ['instagram', 'facebook', 'youtube', 'linkedin', 'x'] as const
+const simpleFields = ['phone', 'alternatePhone', 'email', 'whatsapp', 'googleMapsUrl', 'quoteUrl', 'catalogueUrl'] as const
+const socialFields = ['instagram', 'facebook', 'youtube', 'linkedin', 'x', 'pinterest'] as const
 const mediaFields = ['logo', 'footerLogo', 'favicon'] as const
 const mediaLabels: Record<(typeof mediaFields)[number], string> = {
-  logo: 'logo',
-  footerLogo: 'Arabic Logo',
+  logo: 'Logo (top menu)',
+  footerLogo: 'Arabic logo (optional)',
   favicon: 'favicon',
 }
+const listFields = [
+  ['navLinks', 'Top menu links (the /services link opens the dropdown)'],
+  ['serviceCards', 'Services dropdown cards'],
+  ['quickLinks', 'Footer quick links'],
+  ['serviceLinks', 'Footer service links'],
+  ['bottomLinks', 'Footer bottom links'],
+] as const
+
+// Add, edit and remove rows of a link list or the dropdown cards
+function ListEditor({ title, rows, card, onChange }: { title: string; rows: any[]; card: boolean; onChange: (rows: any[]) => void }) {
+  const empty = () => ({ label: { en: '', ar: '' }, href: '', ...(card ? { tag: { en: '', ar: '' }, image: '' } : {}) })
+  const set = (i: number, key: string, value: unknown) => onChange(rows.map((r, n) => (n === i ? { ...r, [key]: value } : r)))
+  const input = (value: string, placeholder: string, change: (v: string) => void, dir = 'ltr') => (
+    <div className="col-md-6">
+      <input className="form-control form-control-sm" dir={dir} placeholder={placeholder} value={value} onChange={(e) => change(e.target.value)} />
+    </div>
+  )
+  const pair = (i: number, key: 'label' | 'tag', name: string) => (
+    <>
+      {input(rows[i][key].en, `${name} (English)`, (v) => set(i, key, { ...rows[i][key], en: v }))}
+      {input(rows[i][key].ar, `${name} (Arabic)`, (v) => set(i, key, { ...rows[i][key], ar: v }), 'rtl')}
+    </>
+  )
+  return (
+    <div className="card mb-4">
+      <div className="card-body">
+        <h5 className="mb-3">{title}</h5>
+        {rows.map((row, i) => (
+          <div className="border rounded p-2 mb-2" key={i}>
+            <div className="row g-2">
+              {pair(i, 'label', 'Label')}
+              {card && pair(i, 'tag', 'Tag')}
+              {input(row.href, 'Link (/page or https://...)', (v) => set(i, 'href', v))}
+              {card && input(row.image, 'Image (/img/... or https://...)', (v) => set(i, 'image', v))}
+            </div>
+            <button type="button" className="btn btn-sm btn-soft-danger mt-2" onClick={() => onChange(rows.filter((_, n) => n !== i))}>
+              Remove
+            </button>
+          </div>
+        ))}
+        <button type="button" className="btn btn-sm btn-soft-primary" onClick={() => onChange([...rows, empty()])}>
+          Add
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function SiteSettingsPage() {
   const { data, isLoading, isError, refetch } = useGetSiteSettingsQuery()
   const [update, { isLoading: saving }] = useUpdateSiteSettingsMutation()
@@ -146,7 +201,7 @@ export default function SiteSettingsPage() {
                     className="form-control"
                     type="url"
                     placeholder="https://..."
-                    value={draft.socials[key]}
+                    value={draft.socials[key] ?? ''}
                     disabled={saving}
                     onChange={(e) => setDraft((p) => (p ? { ...p, socials: { ...p.socials, [key]: e.target.value } } : p))}
                   />
@@ -165,12 +220,13 @@ export default function SiteSettingsPage() {
                   {langs.map((lang) => (
                     <div className="col-md-6" key={lang.code}>
                       <label className="form-label small">{lang.name}</label>
-                      <RichTextEditor
-                        value={draft[key][lang.code]}
-                        onChange={(value) => setText(key, lang.code, value)}
-                        disabled={saving}
+                      <input
+                        className="form-control"
                         dir={lang.dir}
                         lang={lang.code}
+                        value={(draft[key]?.[lang.code] ?? '').replace(/<[^>]*>/g, '')}
+                        disabled={saving}
+                        onChange={(e) => setText(key, lang.code, e.target.value)}
                       />
                     </div>
                   ))}
@@ -179,6 +235,15 @@ export default function SiteSettingsPage() {
             ))}
           </div>
         </div>
+        {listFields.map(([key, title]) => (
+          <ListEditor
+            key={key}
+            title={title}
+            card={key === 'serviceCards'}
+            rows={draft[key] ?? []}
+            onChange={(rows) => setDraft((p) => (p ? { ...p, [key]: rows } : p))}
+          />
+        ))}
         <button type="submit" className="btn btn-primary" disabled={saving}>
           {saving ? 'Saving...' : 'Save Changes'}
         </button>

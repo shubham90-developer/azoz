@@ -9,6 +9,8 @@ import { serviceRouter } from "../modules/services/routes";
 import { projectRouter } from "../modules/projects/route";
 import { trustedClientsRouter } from "../modules/trusted-clients/route";
 import { dynamicInsightRouter } from "../modules/insights/routes";
+import { siteSettingsRouter } from "../modules/settings/routes";
+import { adminAuthRouter } from "../modules/admin-auth/admin.routes";
 
 const router = Router();
 
@@ -48,6 +50,14 @@ const moduleRoutes = [
   {
     path: "/dynamic-insights",
     route: dynamicInsightRouter,
+  },
+  {
+    path: "/settings",
+    route: siteSettingsRouter,
+  },
+  {
+    path: "/admin-auth",
+    route: adminAuthRouter,
   },
 ];
 

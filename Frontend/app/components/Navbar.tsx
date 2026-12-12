@@ -8,75 +8,28 @@ import { FiArrowRight, FiChevronDown, FiMenu, FiX } from "react-icons/fi";
 import Logo from "./Logo";
 import ThemeBtnOne from "./ThemeBtn";
 import LanguageToggle from "./LanguageToggle";
+import { useSite, type ServiceCard } from "@/store/settingApi";
 
-type SubItem = { id: number; label: string; tag: string; img: string };
-type NavItem = {
-  label: string;
-  href: string;
-  viewAll?: string;
-  children?: SubItem[];
-};
+type NavItem = { label: string; href: string; children?: ServiceCard[] };
 
-const SERVICES: SubItem[] = [
-  {
-    id: 1,
-    label: "Abu Dhabi",
-    tag: "Operable Wall",
-    img: "/img/services/s1.webp",
-  },
-  { id: 2, label: "Dubai", tag: "Operable Wall", img: "/img/services/s2.webp" },
-  {
-    id: 3,
-    label: "Sharjah",
-    tag: "Operable Wall",
-    img: "/img/services/s3.webp",
-  },
-  { id: 4, label: "Ajman", tag: "Operable Wall", img: "/img/services/s4.webp" },
-  {
-    id: 5,
-    label: "Ras Al Khaimah",
-    tag: "Operable Wall",
-    img: "/img/services/s5.webp",
-  },
-  {
-    id: 6,
-    label: "Fujairah",
-    tag: "Operable Wall",
-    img: "/img/services/s6.webp",
-  },
-  {
-    id: 7,
-    label: "Al Ain",
-    tag: "Operable Wall",
-    img: "/img/services/s7.webp",
-  },
-];
-
-const slug = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-
-// /services/<title>/<id>  e.g. /services/operable-wall-dubai/2
-const serviceHref = (s: SubItem) =>
-  `/services/${slug(`${s.tag} ${s.label}`)}/${s.id}`;
-
-const NAV_ITEMS: NavItem[] = [
+// shown only while the settings are loading or if the API is down
+const FALLBACK: NavItem[] = [
   { label: "Home", href: "/" },
-  { label: "About Us", href: "/about" },
-  {
-    label: "Our Services",
-    href: "/services",
-    viewAll: "View all services",
-    children: SERVICES,
-  },
-  { label: "Projects", href: "/projects" },
-  { label: "Our Clients", href: "/clients" },
-  { label: "Faq's", href: "/faq" },
-  { label: "Insights", href: "/blog" },
   { label: "Contact Us", href: "/contact" },
 ];
+
+const useNavItems = (): NavItem[] => {
+  const { site, tr } = useSite();
+  if (!site?.navLinks) return FALLBACK;
+  return site.navLinks.map((l) => ({
+    label: tr(l.label),
+    href: l.href || "/",
+    children:
+      l.href === "/services" && site.serviceCards?.length
+        ? site.serviceCards
+        : undefined,
+  }));
+};
 
 const isActive = (pathname: string, href: string) =>
   href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -96,39 +49,43 @@ const ImageCard = ({
   onClick,
   sizes,
 }: {
-  item: SubItem;
+  item: ServiceCard;
   active: boolean;
   onClick: () => void;
   sizes: string;
-}) => (
-  <Link
-    href={serviceHref(item)}
-    onClick={onClick}
-    className={`group relative block aspect-4/3 overflow-hidden rounded-xl bg-linear-to-br from-slate-300 to-slate-200 ${
-      active ? "ring-2 ring-red-600 ring-offset-2" : ""
-    }`}
-  >
-    <Image
-      src={item.img}
-      alt={`${item.tag} ${item.label}`}
-      fill
-      sizes={sizes}
-      className="object-cover transition-transform duration-500 group-hover:scale-110"
-    />
-    <div className="absolute inset-0 bg-linear-to-t from-slate-900/85 via-slate-900/15 to-transparent" />
-    <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#1a2d5e] opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-      <FiArrowRight size={14} />
-    </span>
-    <div className="absolute inset-x-0 bottom-0 p-3">
-      <p className="text-[10px] font-extrabold uppercase tracking-wider text-red-400">
-        {item.tag}
-      </p>
-      <p className="text-sm font-semibold leading-tight text-white">
-        {item.label}
-      </p>
-    </div>
-  </Link>
-);
+}) => {
+  const { tr } = useSite();
+  return (
+    <Link
+      href={item.href || "/services"}
+      onClick={onClick}
+      className={`group relative block aspect-4/3 overflow-hidden rounded-xl bg-linear-to-br from-slate-300 to-slate-200 ${
+        active ? "ring-2 ring-red-600 ring-offset-2" : ""
+      }`}
+    >
+      <Image
+        src={item.image || "/img/services/s1.webp"}
+        unoptimized={item.image?.startsWith("http")}
+        alt={`${tr(item.tag)} ${tr(item.label)}`}
+        fill
+        sizes={sizes}
+        className="object-cover transition-transform duration-500 group-hover:scale-110"
+      />
+      <div className="absolute inset-0 bg-linear-to-t from-slate-900/85 via-slate-900/15 to-transparent" />
+      <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#1a2d5e] opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+        <FiArrowRight size={14} />
+      </span>
+      <div className="absolute inset-x-0 bottom-0 p-3">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-red-400">
+          {tr(item.tag)}
+        </p>
+        <p className="text-sm font-semibold leading-tight text-white">
+          {tr(item.label)}
+        </p>
+      </div>
+    </Link>
+  );
+};
 
 const ViewAllCard = ({
   href,
@@ -162,6 +119,7 @@ const DesktopDropdown = ({
 }) => {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const { site, tr } = useSite();
 
   return (
     <div
@@ -195,21 +153,18 @@ const DesktopDropdown = ({
           {/* Intro */}
           <div className="flex flex-col justify-center">
             <p className="text-xs font-semibold uppercase tracking-widest text-red-500">
-              Our Services
+              {tr(site?.menuEyebrow)}
             </p>
             <h3 className="mt-2 text-xl font-bold leading-tight text-slate-900">
-              Operable Walls across the UAE
+              {tr(site?.menuTitle)}
             </h3>
-            <p className="mt-3 text-sm text-slate-500">
-              Flexible partition solutions, supplied and installed in every
-              emirate.
-            </p>
+            <p className="mt-3 text-sm text-slate-500">{tr(site?.menuText)}</p>
             <Link
-              href="/contact"
+              href={site?.quoteUrl || "/contact"}
               onClick={close}
               className="mt-4 inline-flex w-fit items-center gap-2 text-sm font-semibold text-[#1a2d5e] hover:gap-3"
             >
-              Get a free quote <FiArrowRight size={15} />
+              {tr(site?.menuCta)} <FiArrowRight size={15} />
             </Link>
           </div>
 
@@ -217,14 +172,18 @@ const DesktopDropdown = ({
           <div className="grid grid-cols-4 gap-2.5">
             {item.children?.map((child) => (
               <ImageCard
-                key={child.id}
+                key={child.href}
                 item={child}
-                active={isActive(pathname, serviceHref(child))}
+                active={pathname === child.href}
                 onClick={close}
                 sizes="180px"
               />
             ))}
-            <ViewAllCard href={item.href} text={item.viewAll} onClick={close} />
+            <ViewAllCard
+              href={item.href}
+              text={tr(site?.viewAllText)}
+              onClick={close}
+            />
           </div>
         </div>
       </div>
@@ -243,6 +202,7 @@ const MobileAccordion = ({
   pathname: string;
   close: () => void;
 }) => {
+  const { site, tr } = useSite();
   const [open, setOpen] = useState(false);
 
   return (
@@ -271,14 +231,18 @@ const MobileAccordion = ({
           <div className="grid grid-cols-2 gap-2.5 px-1 pb-2 pt-2">
             {item.children?.map((child) => (
               <ImageCard
-                key={child.id}
+                key={child.href}
                 item={child}
-                active={isActive(pathname, serviceHref(child))}
+                active={pathname === child.href}
                 onClick={close}
                 sizes="(max-width: 384px) 45vw, 160px"
               />
             ))}
-            <ViewAllCard href={item.href} text={item.viewAll} onClick={close} />
+            <ViewAllCard
+              href={item.href}
+              text={tr(site?.viewAllText)}
+              onClick={close}
+            />
           </div>
         </div>
       </div>
@@ -293,6 +257,16 @@ const Navbar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const close = () => setMobileOpen(false);
+  const { site, tr } = useSite();
+  const items = useNavItems();
+  const favicon = site?.favicon?.url;
+
+  useEffect(() => {
+    if (!favicon) return;
+    document
+      .querySelectorAll<HTMLLinkElement>("link[rel~='icon']")
+      .forEach((l) => (l.href = favicon));
+  }, [favicon]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -333,7 +307,7 @@ const Navbar = () => {
             aria-label="Main navigation"
             className="hidden items-center xl:flex"
           >
-            {NAV_ITEMS.map((item) =>
+            {items.map((item) =>
               item.children ? (
                 <DesktopDropdown
                   key={item.label}
@@ -358,8 +332,8 @@ const Navbar = () => {
           <div className="flex items-center gap-2">
             <div className="hidden xl:block">
               <ThemeBtnOne
-                text="Catalouge"
-                url="https://www.azozoperablewall.com/azoz-operable-wall-catalogue.pdf"
+                text={tr(site?.catalogueLabel)}
+                url={site?.catalogueUrl || "#"}
                 className={`${ctaClass} px-6 py-3`}
                 icon={<FiArrowRight size={18} />}
               />
@@ -410,7 +384,7 @@ const Navbar = () => {
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto overscroll-contain px-4 py-4">
-          {NAV_ITEMS.map((item) =>
+          {items.map((item) =>
             item.children ? (
               <MobileAccordion
                 key={item.label}
@@ -435,8 +409,8 @@ const Navbar = () => {
 
         <div className="shrink-0 border-t border-slate-100 p-4">
           <ThemeBtnOne
-            text="Catalouge"
-            url="https://www.azozoperablewall.com/azoz-operable-wall-catalogue.pdf"
+            text={tr(site?.catalogueLabel)}
+            url={site?.catalogueUrl || "#"}
             className={`${ctaClass} flex w-full items-center justify-center px-5 py-3`}
             icon={<FiArrowRight size={18} />}
           />
