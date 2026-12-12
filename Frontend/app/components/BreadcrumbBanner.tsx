@@ -54,6 +54,7 @@ const BreadcrumbBanner = ({
         alt=""
         fill
         priority
+        unoptimized={image.startsWith("http")}
         sizes="100vw"
         className="-z-20 object-cover object-[75%_center] md:object-right"
       />

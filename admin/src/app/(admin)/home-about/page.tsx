@@ -1,10 +1,12 @@
 /* eslint-disable @next/next/no-img-element */
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { toast } from 'react-toastify'
 import IconifyIcon from '@/components/wrappers/IconifyIcon'
 import { useGetHomeAboutQuery, useUpdateHomeAboutMutation } from '@/store/homeAboutApi'
+import { ImageField, LocalizedField, SectionTitle } from './fields'
+import AboutPageSections, { hasEmptySection } from './section'
 import type { HomeAbout, HomeAboutPayload, Localized } from '@/store/homeAboutApi'
 
 const MAX_PARAGRAPHS = 6
@@ -13,91 +15,14 @@ const empty = (): Localized => ({ en: '', ar: '' })
 
 /* ---------- small field components ---------- */
 
-// Two inputs side by side: English (left) and Arabic (right)
-const LocalizedField = ({
-  label,
-  value,
-  onChange,
-  multiline,
-  invalid,
-}: {
-  label?: string
-  value: Localized
-  onChange: (next: Localized) => void
-  multiline?: boolean
-  invalid?: boolean
-}) => (
-  <div className="mb-3">
-    {label && <div className="small fw-semibold mb-1">{label}</div>}
-    <div className="row g-2">
-      {(['en', 'ar'] as const).map((code) => {
-        const common = {
-          value: value[code],
-          dir: code === 'ar' ? 'rtl' : 'ltr',
-          lang: code,
-          className: `form-control form-control-sm ${invalid && !value[code].trim() ? 'is-invalid' : ''}`,
-          onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange({ ...value, [code]: e.target.value }),
-        }
-        return (
-          <div className="col-6" key={code}>
-            <span className="form-label small text-muted mb-1 d-block">{code === 'en' ? 'English' : 'Arabic'}</span>
-            {multiline ? <textarea rows={3} {...common} /> : <input type="text" {...common} />}
-          </div>
-        )
-      })}
-    </div>
-  </div>
-)
-
-// Picture slot with preview. A newly chosen file replaces the preview of the saved one.
-const ImageField = ({ title, savedUrl, file, onFile }: { title: string; savedUrl: string; file: File | null; onFile: (f: File | null) => void }) => {
-  const [objectUrl, setObjectUrl] = useState<string | null>(null)
-  const [inputKey, setInputKey] = useState(0)
-
-  useEffect(() => {
-    if (!file) {
-      setObjectUrl(null)
-      return
-    }
-    const url = URL.createObjectURL(file)
-    setObjectUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [file])
-
-  const handle = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const picked = e.target.files?.[0] ?? null
-    if (picked && !picked.type.startsWith('image/')) {
-      toast.error('Only image files can be used here')
-      setInputKey((k) => k + 1)
-      onFile(null)
-      return
-    }
-    onFile(picked)
-  }
-
-  const shown = objectUrl ?? (savedUrl || null)
-
-  return (
-    <div className="border rounded p-3">
-      <div className="small fw-semibold mb-2">{title}</div>
-      {shown ? (
-        <img src={shown} alt="" style={{ width: '100%', height: 160, objectFit: 'cover', borderRadius: 8 }} />
-      ) : (
-        <div className="small text-muted mb-2">No picture. The website uses its bundled picture.</div>
-      )}
-      <input key={inputKey} type="file" accept="image/*" className="form-control form-control-sm mt-2" onChange={handle} />
-      <small className="text-muted">{file ? `New picture: ${file.name}` : 'Leave empty to keep the current picture.'}</small>
-    </div>
-  )
-}
-
-const SectionTitle = ({ children }: { children: React.ReactNode }) => (
-  <h6 className="fw-bold text-uppercase text-muted small mt-4 mb-2">{children}</h6>
-)
-
 /* ---------- form ---------- */
 
 const toPayload = (d: HomeAbout): HomeAboutPayload => ({
+  seo: d.seo,
+  breadcrumb: d.breadcrumb,
+  overview: d.overview,
+  values: d.values,
+  team: d.team,
   badge: d.badge,
   title: d.title,
   paragraphs: d.paragraphs,
@@ -112,6 +37,7 @@ const toPayload = (d: HomeAbout): HomeAboutPayload => ({
 const HomeAboutForm = ({ saved }: { saved: HomeAbout }) => {
   const [form, setForm] = useState<HomeAboutPayload>(() => toPayload(saved))
   const [files, setFiles] = useState<(File | null)[]>([null, null])
+  const [extra, setExtra] = useState<Record<string, File>>({}) // banner + team photos, by member key
   const [showErrors, setShowErrors] = useState(false)
   const [updateHomeAbout, { isLoading }] = useUpdateHomeAboutMutation()
 
@@ -137,7 +63,7 @@ const HomeAboutForm = ({ saved }: { saved: HomeAbout }) => {
     if (bad(form.primaryButton.label) || !form.primaryButton.href.trim()) return 'the first button'
     if (bad(form.secondaryButton.label) || !form.secondaryButton.href.trim()) return 'the second button'
     if (form.images.some((i) => bad(i.alt))) return 'a picture description'
-    return null
+    return hasEmptySection(form)
   }
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -151,7 +77,12 @@ const HomeAboutForm = ({ saved }: { saved: HomeAbout }) => {
     }
 
     try {
-      await updateHomeAbout({ data: form, image0: files[0], image1: files[1] }).unwrap()
+      const uploads: Record<string, File> = {}
+      if (extra.breadcrumbImage) uploads.breadcrumbImage = extra.breadcrumbImage
+      form.team.members.forEach((m, i) => {
+        if (extra[m.key]) uploads[`memberPhoto${i}`] = extra[m.key]
+      })
+      await updateHomeAbout({ data: form, image0: files[0], image1: files[1], extra: uploads }).unwrap()
       toast.success('About section saved')
     } catch (error: any) {
       toast.error(error?.data?.message || 'Could not save')
@@ -290,6 +221,10 @@ const HomeAboutForm = ({ saved }: { saved: HomeAbout }) => {
               </div>
             ))}
           </div>
+        </div>
+
+        <div className="card-body border-top">
+          <AboutPageSections form={form} setForm={setForm} extra={extra} setExtra={setExtra} showErrors={showErrors} />
         </div>
 
         <div className="border-top px-3 py-3 d-flex justify-content-end">

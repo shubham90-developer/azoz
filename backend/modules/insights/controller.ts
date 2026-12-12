@@ -1,807 +1,606 @@
 import { Request, Response } from "express";
-import mongoose from "mongoose";
-import { Insight, InsightCategory, InsightsContent } from "./model";
+import { DynamicInsight, InsightField } from "./model";
 import {
-  createCategorySchema,
-  updateCategorySchema,
-  createInsightSchema,
-  updateInsightSchema,
-  updateContentSchema,
-  listQuerySchema,
-  adminListQuerySchema,
-} from "./validation";
-import {
-  MAX_SMALL_CARDS,
-  type ILocalizedString,
+  HttpError,
+  LANGS,
+  MAX_FIELDS,
+  type FieldShape,
+  type ILocalizedMedia,
   type IMedia,
-  type Lang,
 } from "./interface";
+import {
+  buildListQuery,
+  buildRecordSchema,
+  createFieldSchema,
+  fieldRuleError,
+  imageFieldName,
+  isEmptyValue,
+  normalizeBody,
+  publicFilter,
+  updateFieldSchema,
+} from "./validation";
 import { uploadBuffer, deleteFromCloudinary } from "../../middlewares/upload";
 
-const LANGS = ["en", "ar"] as const;
-const FOLDER = "audit-website/insights/images";
-const CONTENT_SINGLETON = "insights-content";
+const FOLDER = "audit-website/dynamic-insights/images";
 
-// Fields returned for tiles (home, /blog grid, highlights, sidebar)
-const CARD_FIELDS =
-  "category title slug summary cardImage coverAlt publishedAt readTimeMinutes placement";
-const CATEGORY_REF_FIELDS = "name slug";
-
-// Image slots. Multer field names are <field>En and <field>Ar (e.g. cardImageEn).
-type MediaSlot = { path: string; field: string };
-
-const ARTICLE_MEDIA: MediaSlot[] = [
-  { path: "cardImage", field: "cardImage" },
-  { path: "coverImage", field: "coverImage" },
-  { path: "author.avatar", field: "authorAvatar" },
-  { path: "seo.ogImage", field: "seoImage" },
-];
-
-const CONTENT_MEDIA: MediaSlot[] = [
-  { path: "listing.banner.image", field: "listingBannerImage" },
-  { path: "listing.promo.image", field: "promoImage" },
-  { path: "listing.seo.ogImage", field: "listingSeoImage" },
-  { path: "detail.banner.image", field: "detailBannerImage" },
-  { path: "detail.sidebarCta.image", field: "sidebarCtaImage" },
-];
-
-const CONTENT_SECTIONS = ["home", "listing", "detail", "labels"] as const;
-
-const suffix = (lang: Lang) => (lang === "en" ? "En" : "Ar");
-
-/* ---------- small helpers ---------- */
+/* ================================================================== */
+/*  Helpers                                                           */
+/* ================================================================== */
 
 const zodMessage = (error: any) =>
   error.issues.map((i: any) => `${i.path.join(".")}: ${i.message}`).join(", ");
 
-const badRequest = (res: Response, message: string) => {
-  res.status(400).json({ status: "error", message });
-};
-
-const notFound = (res: Response, message: string) => {
-  res.status(404).json({ status: "error", message });
-};
-
-const conflict = (res: Response, message: string) => {
-  res.status(409).json({ status: "error", message });
-};
-
-const handleError = (res: Response, error: any) => {
+// Every error leaves through here, with the same shape as the other modules
+const sendError = (res: Response, error: any) => {
+  if (error instanceof HttpError) {
+    return res
+      .status(error.status)
+      .json({ status: "error", message: error.message });
+  }
   if (error?.code === 11000) {
-    conflict(res, "This item already exists");
-    return;
+    return res
+      .status(409)
+      .json({ status: "error", message: "This item already exists" });
   }
-  res.status(500).json({ status: "error", message: error.message });
-};
-
-const checkId = (id: string, res: Response, what = "id") => {
-  if (mongoose.isValidObjectId(id)) return true;
-  badRequest(res, `Invalid ${what}`);
-  return false;
-};
-
-// Multipart bodies send nested objects as JSON strings. Parse them back
-// so the Zod schemas receive the structure they expect.
-const normalizeBody = (body: Record<string, any>) => {
-  const out: Record<string, any> = {};
-  for (const [key, value] of Object.entries(body ?? {})) {
-    if (typeof value === "string" && /^[\[{]/.test(value.trim())) {
-      try {
-        out[key] = JSON.parse(value);
-        continue;
-      } catch {
-        // not valid JSON, keep the raw string and let validation report it
-      }
-    }
-    out[key] = value;
+  if (error?.name === "ValidationError" || error?.name === "CastError") {
+    return res.status(400).json({ status: "error", message: error.message });
   }
-  return out;
+  return res
+    .status(500)
+    .json({ status: "error", message: error?.message ?? "Server error" });
 };
 
-const toPlain = (doc: unknown) => {
-  const plain = JSON.parse(JSON.stringify(doc));
-  const strip = (p: any) => {
-    if (p) {
-      delete p.__v;
-      delete p.singleton;
-    }
-  };
-  if (Array.isArray(plain)) plain.forEach(strip);
-  else strip(plain);
-  return plain;
+const checkId = (id: string, what: string) => {
+  if (!/^[a-f\d]{24}$/i.test(id)) throw new HttpError(400, `Invalid ${what}`);
 };
 
-// "Hello World!" -> "hello-world". Keeps Arabic letters, so Arabic titles
-// get a readable Arabic slug.
-const slugify = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/\u0640/g, "") // tatweel
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
+// Plain JSON copy of a document (dates become ISO strings)
+const plain = (doc: unknown): Record<string, any> =>
+  JSON.parse(JSON.stringify(doc));
 
-// Slug for each language: what was typed, else the saved one, else made from the title.
-const resolveSlug = (
-  typed: Partial<ILocalizedString> | undefined,
-  title: ILocalizedString,
-  current?: Partial<ILocalizedString>,
-): ILocalizedString => {
-  const out = { en: "", ar: "" };
-  for (const lang of LANGS) {
-    out[lang] =
-      slugify(typed?.[lang] ?? "") ||
-      current?.[lang] ||
-      slugify(title[lang] ?? "");
-  }
-  return out;
+const toFieldDto = (doc: unknown) => {
+  const { __v, ...rest } = plain(doc);
+  return rest;
 };
 
-const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
-
-// About 200 words per minute, using the longer language
-const estimateReadTime = (body: {
-  lead: ILocalizedString;
-  paragraphs: ILocalizedString[];
-}) => {
-  const words = LANGS.map(
-    (lang) =>
-      wordCount(body.lead[lang]) +
-      body.paragraphs.reduce((sum, p) => sum + wordCount(p[lang]), 0),
-  );
-  return Math.min(120, Math.max(1, Math.ceil(Math.max(...words) / 200)));
+// Dynamic values sit at the top level next to the record's own fields,
+// the same flat shape the frontend's Insight types use
+const toRecordDto = (doc: unknown) => {
+  const { __v, data, ...meta } = plain(doc);
+  return { ...(data ?? {}), ...meta };
 };
 
-/* ---------- media helpers ---------- */
+// Defaults for a new field (the rule check needs every key)
+const FIELD_DEFAULTS = {
+  required: false,
+  localized: false,
+  filterable: false,
+  options: [] as { value: string; label: { en: string; ar: string } }[],
+  min: null,
+  max: null,
+  pattern: "",
+  active: true,
+  order: 0,
+  group: "",
+  helpText: { en: "", ar: "" },
+  placeholder: { en: "", ar: "" },
+};
 
-const getFiles = (req: Request): Record<string, Express.Multer.File[]> =>
-  req.files && !Array.isArray(req.files) ? req.files : {};
+// Drops keys whose value is undefined (keys that were not sent)
+const definedOnly = <T extends object>(obj: T): Partial<T> =>
+  Object.fromEntries(
+    Object.entries(obj).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
 
-const plainMedia = (items: any[] = []): IMedia[] =>
-  items.map((m) => ({ url: m.url, publicId: m.publicId ?? "" }));
+const loadFields = async (activeOnly: boolean): Promise<FieldShape[]> =>
+  (await InsightField.find(activeOnly ? { active: true } : {})
+    .sort({ order: 1, key: 1 })
+    .lean()) as unknown as FieldShape[];
 
-const ids = (items: IMedia[]) => items.map((m) => m.publicId).filter(Boolean);
-
-const removeFromCloudinary = (publicIds: string[]) =>
-  Promise.allSettled(publicIds.map((id) => deleteFromCloudinary(id, "image")));
-
-// Finds every publicId inside a document (used when deleting an article)
+// Finds every publicId inside a value (nested lists included)
 const collectPublicIds = (value: any, out: string[] = []): string[] => {
   if (Array.isArray(value)) {
     value.forEach((v) => collectPublicIds(v, out));
   } else if (value && typeof value === "object") {
-    if (typeof value.publicId === "string" && value.publicId) {
+    if (typeof value.publicId === "string" && value.publicId)
       out.push(value.publicId);
-    }
     Object.values(value).forEach((v) => collectPublicIds(v, out));
   }
   return out;
 };
 
-// Uploads the image sent under `fieldName`. `uploaded` remembers what was
-// stored so it can be removed again if the request fails later.
-const uploadField = async (
-  files: Record<string, Express.Multer.File[]>,
-  fieldName: string,
-  uploaded: string[],
-): Promise<IMedia[]> => {
-  const file = files[fieldName]?.[0];
-  if (!file || !file.mimetype.startsWith("image/")) return [];
+const removeFromCloudinary = (publicIds: string[]) =>
+  Promise.allSettled(publicIds.map((id) => deleteFromCloudinary(id, "image")));
 
+const hasValues = async (key: string) =>
+  Boolean(await DynamicInsight.exists({ [`data.${key}`]: { $exists: true } }));
+
+// Multer's upload.any() gives a list. Keeps the first file per field name.
+const fileMap = (req: Request) => {
+  const map = new Map<string, Express.Multer.File>();
+  const files = Array.isArray(req.files) ? req.files : [];
+  for (const file of files) {
+    if (!map.has(file.fieldname)) map.set(file.fieldname, file);
+  }
+  return map;
+};
+
+// Rejects files whose name is not <imageField>En or <imageField>Ar
+const assertKnownFiles = (req: Request, fields: FieldShape[]) => {
+  const allowed = new Set(
+    fields
+      .filter((f) => f.type === "image")
+      .flatMap((f) => LANGS.map((lang) => imageFieldName(f.key, lang))),
+  );
+  const files = Array.isArray(req.files) ? req.files : [];
+  for (const file of files) {
+    if (!allowed.has(file.fieldname)) {
+      throw new HttpError(400, `${file.fieldname}: not an image field`);
+    }
+  }
+};
+
+// Uploads one image. `uploaded` remembers it so it can be removed if the request fails.
+const uploadImage = async (
+  file: Express.Multer.File | undefined,
+  uploaded: string[],
+): Promise<IMedia | null> => {
+  if (!file) return null;
+  if (!file.mimetype.startsWith("image/")) {
+    throw new HttpError(400, `${file.fieldname}: must be an image`);
+  }
   const result = await uploadBuffer(file.buffer, FOLDER, "image");
   uploaded.push(result.publicId);
-  return [{ url: result.url, publicId: result.publicId }];
+  return { url: result.url, publicId: result.publicId };
 };
 
-// - a new file for a slot replaces that slot's image
-// - publicIds in `removePublicIds` are removed from the slot
-// Old files are only queued in `toDelete`; delete them after the document is saved.
-const syncMedia = async (
-  doc: any,
-  slots: MediaSlot[],
-  files: Record<string, Express.Multer.File[]>,
-  removePublicIds: string[],
-  uploaded: string[],
-  toDelete: string[],
-) => {
-  for (const slot of slots) {
-    for (const lang of LANGS) {
-      const path = `${slot.path}.${lang}`;
-      const current = plainMedia(doc.get(path));
+// Removes duplicate entries from multiselect lists
+const normalizeValue = (value: unknown) =>
+  Array.isArray(value) ? [...new Set(value)] : value;
 
-      toDelete.push(
-        ...ids(current.filter((m) => removePublicIds.includes(m.publicId))),
-      );
-      let next = current.filter((m) => !removePublicIds.includes(m.publicId));
-
-      const added = await uploadField(
-        files,
-        `${slot.field}${suffix(lang)}`,
-        uploaded,
-      );
-      if (added.length) {
-        toDelete.push(...ids(next));
-        next = added;
-      }
-      doc.set(path, next);
+// "clear": ["subtitle","coverImage"], a JSON list, or one key in form-data
+const parseClear = (raw: unknown, fields: FieldShape[]): string[] => {
+  if (raw === undefined || raw === null || raw === "") return [];
+  let list: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      list = raw;
     }
   }
+  const items: unknown[] = Array.isArray(list) ? list : [list];
+  const keys = new Set(fields.map((f) => f.key));
+  for (const item of items) {
+    if (typeof item !== "string" || !keys.has(item)) {
+      throw new HttpError(400, `clear: unknown field ${String(item)}`);
+    }
+  }
+  return [...new Set(items as string[])];
 };
 
-// Sets each value leaf by leaf, so setting `author` or `seo` never wipes the
-// images stored inside them. { en, ar } pairs and arrays are leaves.
-const isLeaf = (v: any) =>
-  v === null ||
-  typeof v !== "object" ||
-  Array.isArray(v) ||
-  v instanceof Date ||
-  (Object.keys(v).length === 2 && "en" in v && "ar" in v);
-
-const setDeep = (doc: any, path: string, value: any) => {
-  if (isLeaf(value)) {
-    doc.set(path, value);
-    return;
-  }
-  for (const [key, child] of Object.entries(value)) {
-    setDeep(doc, path ? `${path}.${key}` : key, child);
-  }
-};
-
-/* ---------- queries ---------- */
-
-// Visitors only see published articles whose date has arrived
-// (a future publishedAt = scheduled).
-const publicFilter = (): Record<string, any> => ({
-  status: "published",
-  publishedAt: { $lte: new Date() },
-});
-
-const cardQuery = (filter: Record<string, any>) =>
-  Insight.find(filter)
-    .select(CARD_FIELDS)
-    .populate("category", CATEGORY_REF_FIELDS);
-
-const getContentDoc = () =>
-  InsightsContent.findOne({ singleton: CONTENT_SINGLETON });
-
-// Checks that rules for the slots hold before saving.
-// Returns an error message, or null when the placement is fine.
-const placementError = async (
-  placement: { slot?: string } | undefined,
-  selfId?: string,
+// Reads the body and validates it against the current fields
+const parseBody = (
+  req: Request,
+  fields: FieldShape[],
+  mode: "create" | "update",
 ) => {
-  if (placement?.slot !== "small") return null;
+  const body = normalizeBody(
+    (req.body ?? {}) as Record<string, unknown>,
+    fields,
+  );
+  const clear = parseClear(req.body?.clear, fields);
 
-  const filter: Record<string, any> = { "placement.slot": "small" };
-  if (selfId) filter._id = { $ne: selfId };
-
-  if ((await Insight.countDocuments(filter)) >= MAX_SMALL_CARDS) {
-    return `Only ${MAX_SMALL_CARDS} articles can use the "small" slot. Move another article out of it first.`;
+  // Clearing a text, number or list field means sending null.
+  // Images are handled with the files, not here.
+  for (const key of clear) {
+    const field = fields.find((f) => f.key === key);
+    if (field && field.type !== "image") body[key] = null;
   }
-  return null;
+
+  const parsed = buildRecordSchema(fields, mode).safeParse(body);
+  if (!parsed.success) throw new HttpError(400, zodMessage(parsed.error));
+
+  return { values: parsed.data as Record<string, any>, clear };
 };
 
-// Only one article can hold the "featured" slot and the home "featured" tile.
-// The previous holder is moved out of the way.
-const releaseSingleSlots = async (insight: any) => {
-  if (insight.placement?.slot === "featured") {
-    await Insight.updateMany(
-      { _id: { $ne: insight._id }, "placement.slot": "featured" },
-      { $set: { "placement.slot": "none" } },
-    );
-  }
-  if (insight.placement?.homeFeatured) {
-    await Insight.updateMany(
-      { _id: { $ne: insight._id }, "placement.homeFeatured": true },
-      { $set: { "placement.homeFeatured": false } },
-    );
-  }
-};
-
-// Keeps only related ids that exist, without duplicates or the article itself
-const cleanRelated = async (related: string[], selfId?: string) => {
-  const unique = [...new Set(related)].filter((id) => id !== selfId);
-  if (!unique.length) return [];
-  const found = await Insight.find({ _id: { $in: unique } }).select("_id");
-  const existing = new Set(found.map((d) => String(d._id)));
-  return unique.filter((id) => existing.has(id));
+// Required fields must hold a value once saved. A required image needs the English one.
+const assertRequired = (
+  fields: FieldShape[],
+  data: Record<string, unknown>,
+) => {
+  const missing = fields
+    .filter((f) => {
+      if (!f.required) return false;
+      if (f.type === "image") {
+        return !(data[f.key] as ILocalizedMedia | undefined)?.en?.length;
+      }
+      return isEmptyValue(data[f.key]);
+    })
+    .map((f) => `${f.key}: is required`);
+  if (missing.length) throw new HttpError(400, missing.join(", "));
 };
 
 /* ================================================================== */
-/*  Site content (banners, headings, labels)                           */
+/*  Field definitions                                                 */
 /* ================================================================== */
 
-// GET /insights/content   (null until it has been saved once)
-export const getInsightsContent = async (_req: Request, res: Response) => {
+// GET /dynamic-insights/fields  (public: active fields only, used to build forms)
+export const getFields = async (_req: Request, res: Response) => {
   try {
-    const content = await getContentDoc();
-    res
-      .status(200)
-      .json({ status: "success", data: content ? toPlain(content) : null });
-  } catch (error: any) {
-    handleError(res, error);
+    const fields = await InsightField.find({ active: true })
+      .sort({ order: 1, key: 1 })
+      .lean();
+    res.status(200).json({ status: "success", data: fields.map(toFieldDto) });
+  } catch (error) {
+    sendError(res, error);
   }
 };
 
-// PATCH /insights/content  (multipart/form-data)
-// Text: home, listing, detail, labels (JSON strings). The first save needs all four;
-// after that any of them can be sent on its own.
-// Files: listingBannerImageEn/Ar, promoImageEn/Ar, listingSeoImageEn/Ar,
-//        detailBannerImageEn/Ar, sidebarCtaImageEn/Ar
-export const updateInsightsContent = async (req: Request, res: Response) => {
-  const uploaded: string[] = [];
+// GET /dynamic-insights/admin/fields  (includes inactive fields)
+export const getAdminFields = async (_req: Request, res: Response) => {
   try {
-    const parsed = updateContentSchema.safeParse(normalizeBody(req.body));
-    if (!parsed.success) return badRequest(res, zodMessage(parsed.error));
+    const fields = await InsightField.find().sort({ order: 1, key: 1 }).lean();
+    res.status(200).json({ status: "success", data: fields.map(toFieldDto) });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
 
-    const { removePublicIds, ...sections } = parsed.data;
+// POST /dynamic-insights/fields  (JSON)
+export const createField = async (req: Request, res: Response) => {
+  try {
+    const parsed = createFieldSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, zodMessage(parsed.error));
 
-    let content = await getContentDoc();
-    if (!content) {
-      const missing = CONTENT_SECTIONS.filter((s) => !sections[s]);
-      if (missing.length) {
-        return badRequest(
-          res,
-          `The first save needs all four sections. Missing: ${missing.join(", ")}`,
+    const input = { ...FIELD_DEFAULTS, ...definedOnly(parsed.data) };
+
+    const ruleError = fieldRuleError(input as unknown as FieldShape);
+    if (ruleError) throw new HttpError(400, ruleError);
+
+    if ((await InsightField.countDocuments()) >= MAX_FIELDS) {
+      throw new HttpError(409, `At most ${MAX_FIELDS} fields are allowed`);
+    }
+
+    const field = await InsightField.create(input);
+    res.status(201).json({ status: "success", data: toFieldDto(field) });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// PATCH /dynamic-insights/fields/:id  (JSON, send only what changes)
+// The key never changes. Type and localization can change only while no insight holds a value for the field.
+export const updateField = async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    checkId(id, "field id");
+
+    const parsed = updateFieldSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, zodMessage(parsed.error));
+
+    const field = await InsightField.findById(id);
+    if (!field) throw new HttpError(404, "Field not found");
+
+    const patch = definedOnly(parsed.data) as Record<string, any>;
+
+    // switching away from select / multiselect drops the options
+    if (
+      patch.type !== undefined &&
+      patch.type !== "select" &&
+      patch.type !== "multiselect" &&
+      patch.options === undefined
+    ) {
+      patch.options = [];
+    }
+
+    const draft = { ...field.toObject(), ...patch } as unknown as FieldShape;
+    const ruleError = fieldRuleError(draft);
+    if (ruleError) throw new HttpError(400, ruleError);
+
+    const structural =
+      (patch.type !== undefined && patch.type !== field.type) ||
+      (patch.localized !== undefined && patch.localized !== field.localized);
+    if (structural && (await hasValues(field.key))) {
+      throw new HttpError(
+        409,
+        `"${field.key}" already has values, so its type and localization cannot change. Create a new field instead.`,
+      );
+    }
+
+    field.set(patch);
+    await field.save();
+
+    res.status(200).json({ status: "success", data: toFieldDto(field) });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// DELETE /dynamic-insights/fields/:id
+// 409 while insights still hold a value for the field.
+// ?purge=true removes the field and its values (images are deleted from Cloudinary).
+// To hide a field and keep its data, PATCH it with { "active": false } instead.
+export const deleteField = async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    checkId(id, "field id");
+
+    const field = await InsightField.findById(id).lean();
+    if (!field) throw new HttpError(404, "Field not found");
+
+    const path = `data.${field.key}`;
+    const count = await DynamicInsight.countDocuments({
+      [path]: { $exists: true },
+    });
+
+    if (count > 0 && req.query.purge !== "true") {
+      throw new HttpError(
+        409,
+        `${count} insight(s) have a value for "${field.key}". Add ?purge=true to remove the field and its values, or set active to false instead.`,
+      );
+    }
+
+    let publicIds: string[] = [];
+    if (count > 0) {
+      if (field.type === "image") {
+        const rows = await DynamicInsight.find({ [path]: { $exists: true } })
+          .select("data")
+          .lean();
+        publicIds = rows.flatMap((row: any) =>
+          collectPublicIds(row.data?.[field.key]),
         );
       }
-      content = new InsightsContent({ singleton: CONTENT_SINGLETON });
+      await DynamicInsight.updateMany(
+        { [path]: { $exists: true } },
+        { $unset: { [path]: "" } },
+      );
     }
 
-    for (const section of CONTENT_SECTIONS) {
-      if (sections[section]) setDeep(content, section, sections[section]);
-    }
+    await InsightField.deleteOne({ _id: id });
+    await removeFromCloudinary(publicIds);
 
-    const toDelete: string[] = [];
-    await syncMedia(
-      content,
-      CONTENT_MEDIA,
-      getFiles(req),
-      removePublicIds,
-      uploaded,
-      toDelete,
-    );
-
-    await content.save();
-    await removeFromCloudinary(toDelete);
-
-    res.status(200).json({ status: "success", data: toPlain(content) });
-  } catch (error: any) {
-    await removeFromCloudinary(uploaded); // don't leave orphaned files behind
-    handleError(res, error);
+    res.status(200).json({
+      status: "success",
+      message: "Field deleted",
+      valuesRemoved: count,
+    });
+  } catch (error) {
+    sendError(res, error);
   }
 };
 
 /* ================================================================== */
-/*  Public: home, highlights, list, detail, categories                 */
+/*  Insights (records)                                                */
 /* ================================================================== */
 
-// GET /insights/home
-// { featured, list } for the home page section. Uses the "show on home" settings.
-export const getInsightsHome = async (_req: Request, res: Response) => {
+// GET /dynamic-insights?page&limit&search&sortBy&sortOrder&filters  (published only)
+export const getRecords = async (req: Request, res: Response) => {
   try {
-    const content = await getContentDoc();
-    const listCount = content?.home?.listCount ?? 3;
-
-    const base = { ...publicFilter(), "placement.showOnHome": true };
-
-    const featured = await cardQuery({
-      ...base,
-      "placement.homeFeatured": true,
-    }).sort({ "placement.homeOrder": 1, publishedAt: -1 });
-    const first = featured[0] ?? null;
-
-    const list = await cardQuery({
-      ...base,
-      ...(first ? { _id: { $ne: first._id } } : {}),
-      "placement.homeFeatured": false,
-    })
-      .sort({ "placement.homeOrder": 1, publishedAt: -1 })
-      .limit(listCount);
-
-    res.status(200).json({
-      status: "success",
-      data: { featured: first ? toPlain(first) : null, list: toPlain(list) },
-    });
-  } catch (error: any) {
-    handleError(res, error);
-  }
-};
-
-// GET /insights/highlights
-// { featured, small } for the bento block at the top of /blog.
-export const getInsightsHighlights = async (_req: Request, res: Response) => {
-  try {
-    const base = publicFilter();
-    const order = { "placement.slotOrder": 1, publishedAt: -1 } as const;
-
-    const featured = await cardQuery({
-      ...base,
-      "placement.slot": "featured",
-    })
-      .sort(order)
-      .limit(1);
-
-    const small = await cardQuery({ ...base, "placement.slot": "small" })
-      .sort(order)
-      .limit(MAX_SMALL_CARDS);
-
-    res.status(200).json({
-      status: "success",
-      data: {
-        featured: featured[0] ? toPlain(featured[0]) : null,
-        small: toPlain(small),
-      },
-    });
-  } catch (error: any) {
-    handleError(res, error);
-  }
-};
-
-// GET /insights?page=1&limit=6&category=<id or slug>
-// Paged "All insights" list.
-export const getInsights = async (req: Request, res: Response) => {
-  try {
-    const parsed = listQuerySchema.safeParse(req.query);
-    if (!parsed.success) return badRequest(res, zodMessage(parsed.error));
-    const { page, category } = parsed.data;
-
-    const content = await getContentDoc();
-    const limit =
-      parsed.data.limit ?? content?.listing?.allPosts?.pageSize ?? 6;
-
-    const filter = publicFilter();
-    if (category) {
-      if (mongoose.isValidObjectId(category)) {
-        filter.category = category;
-      } else {
-        const found = await InsightCategory.findOne({
-          $or: [{ "slug.en": category }, { "slug.ar": category }],
-        }).select("_id");
-        // unknown category = nothing to show
-        filter.category = found ? found._id : null;
-      }
-    }
+    const fields = await loadFields(true);
+    const q = buildListQuery(req.query, fields, true);
 
     const [total, items] = await Promise.all([
-      Insight.countDocuments(filter),
-      cardQuery(filter)
-        .sort({ order: 1, publishedAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit),
+      DynamicInsight.countDocuments(q.filter),
+      DynamicInsight.find(q.filter)
+        .sort(q.sort)
+        .skip(q.skip)
+        .limit(q.limit)
+        .lean(),
     ]);
 
     res.status(200).json({
       status: "success",
       data: {
-        items: toPlain(items),
-        page,
-        limit,
+        items: items.map(toRecordDto),
+        page: q.page,
+        limit: q.limit,
         total,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
+        totalPages: Math.max(1, Math.ceil(total / q.limit)),
       },
     });
-  } catch (error: any) {
-    handleError(res, error);
+  } catch (error) {
+    sendError(res, error);
   }
 };
 
-// GET /insights/:id
-// Full article plus `related` (the sidebar). Related articles chosen in the admin
-// come first; the rest of the sidebar is filled with the newest articles.
-export const getInsightById = async (req: Request, res: Response) => {
+// GET /dynamic-insights/admin/list?status&page&limit&search&sortBy&sortOrder&filters  (drafts included)
+export const getAdminRecords = async (req: Request, res: Response) => {
   try {
-    const id = String(req.params.id);
-    if (!checkId(id, res, "article id")) return;
+    const fields = await loadFields(true);
+    const q = buildListQuery(req.query, fields, false);
 
-    const insight = await Insight.findOne({
-      _id: id,
-      ...publicFilter(),
-    }).populate("category", CATEGORY_REF_FIELDS);
-
-    if (!insight) return notFound(res, "Article not found");
-
-    const content = await getContentDoc();
-    const sidebarCount = content?.detail?.sidebarCount ?? 4;
-
-    const chosenIds = (insight.relatedInsights ?? []).map(String);
-    let related: any[] = [];
-
-    if (chosenIds.length) {
-      related = await cardQuery({
-        _id: { $in: chosenIds },
-        ...publicFilter(),
-      });
-      // keep the order chosen in the admin
-      related.sort(
-        (a, b) =>
-          chosenIds.indexOf(String(a._id)) - chosenIds.indexOf(String(b._id)),
-      );
-      related = related.slice(0, sidebarCount);
-    }
-
-    if (related.length < sidebarCount) {
-      const skip = [id, ...related.map((r) => String(r._id))];
-      const filler = await cardQuery({
-        ...publicFilter(),
-        _id: { $nin: skip },
-      })
-        .sort({ publishedAt: -1 })
-        .limit(sidebarCount - related.length);
-      related = [...related, ...filler];
-    }
+    const [total, items] = await Promise.all([
+      DynamicInsight.countDocuments(q.filter),
+      DynamicInsight.find(q.filter)
+        .sort(q.sort)
+        .skip(q.skip)
+        .limit(q.limit)
+        .lean(),
+    ]);
 
     res.status(200).json({
       status: "success",
-      data: { ...toPlain(insight), related: toPlain(related) },
+      data: {
+        items: items.map(toRecordDto),
+        page: q.page,
+        limit: q.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / q.limit)),
+      },
     });
-  } catch (error: any) {
-    handleError(res, error);
+  } catch (error) {
+    sendError(res, error);
   }
 };
 
-// GET /insights/categories  (active only)
-export const getCategories = async (_req: Request, res: Response) => {
-  try {
-    const categories = await InsightCategory.find({ active: true }).sort({
-      order: 1,
-      createdAt: 1,
-    });
-    res.status(200).json({ status: "success", data: toPlain(categories) });
-  } catch (error: any) {
-    handleError(res, error);
-  }
-};
-
-/* ================================================================== */
-/*  Admin: categories                                                  */
-/* ================================================================== */
-
-// GET /insights/admin/categories  (including inactive ones)
-export const getAdminCategories = async (_req: Request, res: Response) => {
-  try {
-    const categories = await InsightCategory.find().sort({
-      order: 1,
-      createdAt: 1,
-    });
-    res.status(200).json({ status: "success", data: toPlain(categories) });
-  } catch (error: any) {
-    handleError(res, error);
-  }
-};
-
-// POST /insights/categories  (JSON)
-export const createCategory = async (req: Request, res: Response) => {
-  try {
-    const parsed = createCategorySchema.safeParse(req.body ?? {});
-    if (!parsed.success) return badRequest(res, zodMessage(parsed.error));
-
-    const { slug, ...rest } = parsed.data;
-    const category = await InsightCategory.create({
-      ...rest,
-      slug: resolveSlug(slug, parsed.data.name),
-    });
-
-    res.status(201).json({ status: "success", data: toPlain(category) });
-  } catch (error: any) {
-    handleError(res, error);
-  }
-};
-
-// PATCH /insights/categories/:id  (JSON, send only the fields to change)
-export const updateCategory = async (req: Request, res: Response) => {
+// GET /dynamic-insights/:id  (published and not scheduled)
+export const getRecordById = async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
-    if (!checkId(id, res, "category id")) return;
+    checkId(id, "record id");
 
-    const parsed = updateCategorySchema.safeParse(req.body ?? {});
-    if (!parsed.success) return badRequest(res, zodMessage(parsed.error));
+    const record = await DynamicInsight.findOne({
+      _id: id,
+      ...publicFilter(),
+    }).lean();
+    if (!record) throw new HttpError(404, "Record not found");
 
-    const category = await InsightCategory.findById(id);
-    if (!category) return notFound(res, "Category not found");
-
-    const { slug, name, ...rest } = parsed.data;
-    category.set(rest);
-    if (name) category.set("name", name);
-    if (slug || name) {
-      category.set(
-        "slug",
-        resolveSlug(slug, name ?? category.name, category.slug),
-      );
-    }
-    await category.save();
-
-    res.status(200).json({ status: "success", data: toPlain(category) });
-  } catch (error: any) {
-    handleError(res, error);
+    res.status(200).json({ status: "success", data: toRecordDto(record) });
+  } catch (error) {
+    sendError(res, error);
   }
 };
 
-// DELETE /insights/categories/:id  (409 while the category still has articles)
-export const deleteCategory = async (req: Request, res: Response) => {
+// GET /dynamic-insights/admin/:id  (any status)
+export const getAdminRecordById = async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
-    if (!checkId(id, res, "category id")) return;
+    checkId(id, "record id");
 
-    if (await Insight.exists({ category: id })) {
-      return conflict(
-        res,
-        "This category still has articles. Move or delete them first.",
-      );
-    }
+    const record = await DynamicInsight.findById(id).lean();
+    if (!record) throw new HttpError(404, "Record not found");
 
-    const category = await InsightCategory.findByIdAndDelete(id);
-    if (!category) return notFound(res, "Category not found");
-
-    res.status(200).json({ status: "success", message: "Category deleted" });
-  } catch (error: any) {
-    handleError(res, error);
+    res.status(200).json({ status: "success", data: toRecordDto(record) });
+  } catch (error) {
+    sendError(res, error);
   }
 };
 
-/* ================================================================== */
-/*  Admin: articles                                                    */
-/* ================================================================== */
-
-// GET /insights/admin/list?status=draft|published  (drafts included)
-export const getAdminInsights = async (req: Request, res: Response) => {
-  try {
-    const parsed = adminListQuerySchema.safeParse(req.query);
-    if (!parsed.success) return badRequest(res, zodMessage(parsed.error));
-
-    const filter = parsed.data.status ? { status: parsed.data.status } : {};
-    const insights = await Insight.find(filter)
-      .populate("category", CATEGORY_REF_FIELDS)
-      .sort({ order: 1, publishedAt: -1 });
-
-    res.status(200).json({ status: "success", data: toPlain(insights) });
-  } catch (error: any) {
-    handleError(res, error);
-  }
-};
-
-// GET /insights/admin/:id  (both languages, even drafts)
-export const getAdminInsightById = async (req: Request, res: Response) => {
-  try {
-    const id = String(req.params.id);
-    if (!checkId(id, res, "article id")) return;
-
-    const insight = await Insight.findById(id).populate(
-      "category",
-      CATEGORY_REF_FIELDS,
-    );
-    if (!insight) return notFound(res, "Article not found");
-
-    res.status(200).json({ status: "success", data: toPlain(insight) });
-  } catch (error: any) {
-    handleError(res, error);
-  }
-};
-
-// POST /insights  (multipart/form-data)
-// Text: category, title, slug, summary, body, tags, author, coverAlt, publishedAt,
-//       readTimeMinutes, status, order, placement, relatedInsights, seo
-// Files: cardImageEn/Ar, coverImageEn/Ar, authorAvatarEn/Ar, seoImageEn/Ar
-export const createInsight = async (req: Request, res: Response) => {
+// POST /dynamic-insights  (JSON, or multipart/form-data when there are images)
+// Top level: status, publishedAt, order, then one key per field.
+// Images: files named <key>En and <key>Ar (same naming as the insights module).
+export const createRecord = async (req: Request, res: Response) => {
   const uploaded: string[] = [];
   try {
-    const parsed = createInsightSchema.safeParse(normalizeBody(req.body));
-    if (!parsed.success) return badRequest(res, zodMessage(parsed.error));
-    const data = parsed.data;
+    const fields = await loadFields(true);
+    assertKnownFiles(req, fields);
 
-    if (!(await InsightCategory.exists({ _id: data.category }))) {
-      return badRequest(res, "category: Category not found");
-    }
+    const { values } = parseBody(req, fields, "create");
+    const { status, publishedAt, order, ...dynamicValues } = values;
 
-    const slotError = await placementError(data.placement);
-    if (slotError) return conflict(res, slotError);
+    const files = fileMap(req);
+    const data: Record<string, unknown> = {};
 
-    const { slug, relatedInsights, seo, author, ...rest } = data;
-
-    const insight = new Insight({
-      ...rest,
-      slug: resolveSlug(slug, data.title),
-      readTimeMinutes: data.readTimeMinutes ?? estimateReadTime(data.body),
-      relatedInsights: await cleanRelated(relatedInsights ?? []),
-    });
-    if (author) setDeep(insight, "author", author);
-    if (seo) setDeep(insight, "seo", seo);
-
-    await syncMedia(insight, ARTICLE_MEDIA, getFiles(req), [], uploaded, []);
-
-    await insight.save();
-    await releaseSingleSlots(insight);
-
-    const saved = await insight.populate("category", CATEGORY_REF_FIELDS);
-    res.status(201).json({ status: "success", data: toPlain(saved) });
-  } catch (error: any) {
-    await removeFromCloudinary(uploaded);
-    handleError(res, error);
-  }
-};
-
-// PATCH /insights/:id  (multipart/form-data)
-// - text parts that are sent replace the saved ones
-// - a new file for an image slot replaces that slot's image
-// - removePublicIds deletes existing images
-export const updateInsight = async (req: Request, res: Response) => {
-  const uploaded: string[] = [];
-  try {
-    const id = String(req.params.id);
-    if (!checkId(id, res, "article id")) return;
-
-    const parsed = updateInsightSchema.safeParse(normalizeBody(req.body));
-    if (!parsed.success) return badRequest(res, zodMessage(parsed.error));
-
-    const insight = await Insight.findById(id);
-    if (!insight) return notFound(res, "Article not found");
-
-    const { removePublicIds, slug, relatedInsights, ...text } = parsed.data;
-
-    if (text.category) {
-      if (!(await InsightCategory.exists({ _id: text.category }))) {
-        return badRequest(res, "category: Category not found");
+    for (const field of fields) {
+      if (field.type === "image") {
+        const media: ILocalizedMedia = { en: [], ar: [] };
+        for (const lang of LANGS) {
+          const added = await uploadImage(
+            files.get(imageFieldName(field.key, lang)),
+            uploaded,
+          );
+          if (added) media[lang] = [added];
+        }
+        if (media.en.length || media.ar.length) data[field.key] = media;
+        continue;
       }
+      const value = dynamicValues[field.key];
+      if (!isEmptyValue(value)) data[field.key] = normalizeValue(value);
     }
 
-    const slotError = await placementError(text.placement, id);
-    if (slotError) return conflict(res, slotError);
+    assertRequired(fields, data);
 
-    // text, leaf by leaf (keeps the images stored inside author / seo)
-    for (const [key, value] of Object.entries(text)) {
-      if (value !== undefined) setDeep(insight, key, value);
-    }
-
-    if (relatedInsights) {
-      insight.set("relatedInsights", await cleanRelated(relatedInsights, id));
-    }
-
-    // slug: typed value, else the saved one, else made from the title
-    if (slug || text.title || !insight.slug?.en || !insight.slug?.ar) {
-      insight.set("slug", resolveSlug(slug, insight.title, insight.slug));
-    }
-
-    const toDelete: string[] = [];
-    await syncMedia(
-      insight,
-      ARTICLE_MEDIA,
-      getFiles(req),
-      removePublicIds,
-      uploaded,
-      toDelete,
-    );
-
-    await insight.save();
-    await releaseSingleSlots(insight);
-    await removeFromCloudinary(toDelete);
-
-    const saved = await insight.populate("category", CATEGORY_REF_FIELDS);
-    res.status(200).json({ status: "success", data: toPlain(saved) });
-  } catch (error: any) {
-    await removeFromCloudinary(uploaded);
-    handleError(res, error);
+    const record = await DynamicInsight.create({
+      data,
+      status,
+      publishedAt,
+      order,
+    });
+    res.status(201).json({ status: "success", data: toRecordDto(record) });
+  } catch (error) {
+    await removeFromCloudinary(uploaded); // don't leave orphaned images behind
+    sendError(res, error);
   }
 };
 
-// DELETE /insights/:id  (also deletes its images and removes it from other
-// articles' "related" lists)
-export const deleteInsight = async (req: Request, res: Response) => {
+// PATCH /dynamic-insights/:id  (JSON or multipart; send only what changes)
+// - a sent value replaces the saved one; null or "" clears an optional field
+// - a new file for an image language replaces that image (the other language is kept)
+// - "clear": ["fieldKey", ...] removes values and images (images in both languages)
+export const updateRecord = async (req: Request, res: Response) => {
+  const uploaded: string[] = [];
+  const replaced: string[] = [];
   try {
     const id = String(req.params.id);
-    if (!checkId(id, res, "article id")) return;
+    checkId(id, "record id");
 
-    const insight = await Insight.findByIdAndDelete(id);
-    if (!insight) return notFound(res, "Article not found");
+    const record = await DynamicInsight.findById(id);
+    if (!record) throw new HttpError(404, "Record not found");
 
-    await Insight.updateMany(
-      { relatedInsights: id },
-      { $pull: { relatedInsights: id } },
-    );
-    await removeFromCloudinary(collectPublicIds(toPlain(insight)));
+    const fields = await loadFields(true);
+    assertKnownFiles(req, fields);
 
-    res.status(200).json({ status: "success", message: "Article deleted" });
-  } catch (error: any) {
-    handleError(res, error);
+    const { values, clear } = parseBody(req, fields, "update");
+    const { status, publishedAt, order, ...dynamicValues } = values;
+
+    const files = fileMap(req);
+    const data: Record<string, any> = { ...(record.data ?? {}) };
+
+    for (const field of fields) {
+      if (field.type === "image") {
+        const current = data[field.key] as ILocalizedMedia | undefined;
+        const next: ILocalizedMedia = {
+          en: [...(current?.en ?? [])],
+          ar: [...(current?.ar ?? [])],
+        };
+        let touched = false;
+
+        for (const lang of LANGS) {
+          const file = files.get(imageFieldName(field.key, lang));
+          if (!file && !clear.includes(field.key)) continue;
+
+          touched = true;
+          replaced.push(...next[lang].map((m) => m.publicId).filter(Boolean));
+          const added = await uploadImage(file, uploaded);
+          next[lang] = added ? [added] : [];
+        }
+
+        if (touched) {
+          if (next.en.length || next.ar.length) data[field.key] = next;
+          else delete data[field.key];
+        }
+        continue;
+      }
+
+      const value = dynamicValues[field.key];
+      if (value === undefined) continue;
+      if (isEmptyValue(value)) delete data[field.key];
+      else data[field.key] = normalizeValue(value);
+    }
+
+    assertRequired(fields, data);
+
+    if (status !== undefined) record.status = status;
+    if (publishedAt !== undefined) record.publishedAt = publishedAt;
+    if (order !== undefined) record.order = order;
+
+    record.data = data;
+    record.markModified("data");
+    await record.save();
+
+    await removeFromCloudinary(replaced);
+
+    res.status(200).json({ status: "success", data: toRecordDto(record) });
+  } catch (error) {
+    await removeFromCloudinary(uploaded);
+    sendError(res, error);
+  }
+};
+
+// DELETE /dynamic-insights/:id  (also removes its images)
+export const deleteRecord = async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    checkId(id, "record id");
+
+    const record = await DynamicInsight.findByIdAndDelete(id).lean();
+    if (!record) throw new HttpError(404, "Record not found");
+
+    await removeFromCloudinary(collectPublicIds(record.data));
+
+    res.status(200).json({ status: "success", message: "Record deleted" });
+  } catch (error) {
+    sendError(res, error);
   }
 };

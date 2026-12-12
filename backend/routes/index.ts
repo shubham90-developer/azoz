@@ -8,7 +8,7 @@ import { counterRouter } from "../modules/counter/routes";
 import { serviceRouter } from "../modules/services/routes";
 import { projectRouter } from "../modules/projects/route";
 import { trustedClientsRouter } from "../modules/trusted-clients/route";
-import { insightRouter } from "../modules/insights/routes";
+import { dynamicInsightRouter } from "../modules/insights/routes";
 
 const router = Router();
 
@@ -46,8 +46,8 @@ const moduleRoutes = [
     route: trustedClientsRouter,
   },
   {
-    path: "/insights",
-    route: insightRouter,
+    path: "/dynamic-insights",
+    route: dynamicInsightRouter,
   },
 ];
 

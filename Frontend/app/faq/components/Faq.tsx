@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { LuArrowUpRight, LuChevronDown, LuPhone } from "react-icons/lu";
 import { useGetHomeFaqQuery } from "@/store/homeFaqApi";
+import BreadcrumbBanner from "@/app/components/BreadcrumbBanner";
 import { useLang } from "@/store/useLang";
 
 const Faq = () => {
@@ -275,3 +276,35 @@ const Faq = () => {
 };
 
 export default Faq;
+
+/* ---------- Banner (switches language with the site toggle) ---------- */
+
+const BANNER = {
+  en: {
+    eyebrow: "HELP & SUPPORT",
+    title: "Frequently Asked ",
+    accent: "Questions",
+    home: "Home",
+    crumb: "FAQs",
+  },
+  ar: {
+    eyebrow: "المساعدة والدعم",
+    title: "الأسئلة ",
+    accent: "المتكررة",
+    home: "الرئيسية",
+    crumb: "الأسئلة الشائعة",
+  },
+} satisfies Record<"en" | "ar", Record<string, string>>;
+
+export const FaqBanner = () => {
+  const t = BANNER[useLang()];
+  return (
+    <BreadcrumbBanner
+      eyebrow={t.eyebrow}
+      title={t.title}
+      accent={t.accent}
+      breadcrumb={[{ label: t.home, href: "/" }, { label: t.crumb }]}
+      image="/img/breadcrumb/1.png"
+    />
+  );
+};

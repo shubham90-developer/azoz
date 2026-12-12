@@ -1,4 +1,7 @@
+"use client";
+
 import React from "react";
+import { useLang } from "@/store/useLang";
 
 type Localized = { en: string; ar: string };
 
@@ -83,13 +86,9 @@ const Strip = ({ text, outline = false, direction = "left" }: StripProps) => (
   </div>
 );
 
-type SlidingTextProps = {
-  /** Current site language. Replace with your locale hook if you use one. */
-  locale?: "en" | "ar";
-};
-
-const SlidingText = ({ locale = "en" }: SlidingTextProps) => {
-  const text = VALUES.map((v) => v[locale] || v.en).join(" · ");
+const SlidingText = () => {
+  const lang = useLang();
+  const text = VALUES.map((v) => v[lang] || v.en).join(" · ");
 
   return (
     <section className="py-10">

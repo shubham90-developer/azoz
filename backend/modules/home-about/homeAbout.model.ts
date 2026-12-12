@@ -34,8 +34,51 @@ const buttonSchema = new Schema(
   { _id: false },
 );
 
+const loc = { type: localizedSchema, required: true };
+const sub = (def: Record<string, unknown>) => new Schema(def, { _id: false });
+const cardDef = { title: loc, text: loc };
+
+const sections = {
+  seo: sub({ title: String, description: String }),
+  breadcrumb: sub({
+    eyebrow: loc,
+    title: loc,
+    accent: loc,
+    homeLabel: loc,
+    currentLabel: loc,
+    image: mediaSchema,
+  }),
+  overview: sub({
+    badge: loc,
+    title: loc,
+    description: loc,
+    cards: [sub(cardDef)],
+  }),
+  values: sub({
+    badge: loc,
+    title: loc,
+    items: [sub({ ...cardDef, icon: String })],
+  }),
+  team: sub({
+    badge: loc,
+    title: loc,
+    description: loc,
+    members: [
+      sub({
+        key: String,
+        name: loc,
+        role: loc,
+        photo: mediaSchema,
+        linkedin: { type: String, default: "" },
+        email: { type: String, default: "" },
+      }),
+    ],
+  }),
+};
+
 const homeAboutSchema = new Schema(
   {
+    ...sections,
     singleton: { type: String, unique: true, default: "home-about" },
     badge: { type: localizedSchema, required: true },
     title: { type: localizedSchema, required: true },

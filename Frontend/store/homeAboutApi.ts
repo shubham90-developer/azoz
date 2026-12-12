@@ -9,7 +9,43 @@ export interface HomeAboutImage {
   alt: Localized;
 }
 
-export interface HomeAbout {
+export type Media = { url: string; publicId: string };
+export type Card = { title: Localized; text: Localized };
+export type Value = Card & { icon: string };
+export type Member = {
+  key: string;
+  name: Localized;
+  role: Localized;
+  photo?: Media;
+  linkedin: string;
+  email: string;
+};
+export interface AboutSections {
+  seo: { title: string; description: string };
+  breadcrumb: {
+    eyebrow: Localized;
+    title: Localized;
+    accent: Localized;
+    homeLabel: Localized;
+    currentLabel: Localized;
+    image?: Media;
+  };
+  overview: {
+    badge: Localized;
+    title: Localized;
+    description: Localized;
+    cards: Card[];
+  };
+  values: { badge: Localized; title: Localized; items: Value[] };
+  team: {
+    badge: Localized;
+    title: Localized;
+    description: Localized;
+    members: Member[];
+  };
+}
+
+export interface HomeAbout extends AboutSections {
   _id: string;
   badge: Localized;
   title: Localized;

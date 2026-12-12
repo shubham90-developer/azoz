@@ -1,10 +1,14 @@
-import { Document, Types } from "mongoose";
+import { Document } from "mongoose";
 
 /* ------------------------------------------------------------------ */
-/*  Shared building blocks (same shapes as projects / services)        */
+/*  Shared building blocks (same shapes the frontend already uses)     */
 /* ------------------------------------------------------------------ */
 
 export type Lang = "en" | "ar";
+export const LANGS = ["en", "ar"] as const;
+
+// Upload field names are <fieldKey><suffix>, e.g. coverImageEn / coverImageAr
+export const LANG_SUFFIX = { en: "En", ar: "Ar" } as const;
 
 export interface ILocalizedString {
   en: string;
@@ -16,201 +20,151 @@ export interface IMedia {
   publicId: string;
 }
 
+// Same shape as the insights module and the frontend's image() helper
 export interface ILocalizedMedia {
   en: IMedia[];
   ar: IMedia[];
 }
 
-/* ---------- constants (the frontend and admin use the same values) ---------- */
+/* ---------- constants ---------- */
 
-export const INSIGHT_SLOTS = ["none", "featured", "small"] as const;
-export type InsightSlot = (typeof INSIGHT_SLOTS)[number];
-
-export const INSIGHT_TONES = ["navy", "slate-dark", "slate", "blue"] as const;
-export type InsightTone = (typeof INSIGHT_TONES)[number];
-
-export const SOCIAL_PLATFORMS = [
-  "instagram",
-  "facebook",
-  "linkedin",
-  "youtube",
-  "x",
-  "tiktok",
+export const FIELD_TYPES = [
+  "text", // one line of text (can be localized)
+  "textarea", // several lines of text (can be localized)
+  "number",
+  "boolean",
+  "date",
+  "url", // http / https only
+  "email",
+  "select", // one value from `options`
+  "multiselect", // any number of values from `options`
+  "image", // one image per language, sent as <key>En / <key>Ar files
 ] as const;
-export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
+export type FieldType = (typeof FIELD_TYPES)[number];
 
-export const INSIGHT_STATUSES = ["draft", "published"] as const;
-export type InsightStatus = (typeof INSIGHT_STATUSES)[number];
+export const RECORD_STATUSES = ["draft", "published"] as const;
+export type RecordStatus = (typeof RECORD_STATUSES)[number];
 
-export const MAX_PARAGRAPHS = 30;
-export const MAX_TAGS = 12;
-export const MAX_RELATED = 8;
-export const MAX_SMALL_CARDS = 2;
+export const MAX_FIELDS = 100;
+export const MAX_OPTIONS = 100;
+export const DEFAULT_PAGE_SIZE = 12;
+export const MAX_PAGE_SIZE = 100;
 
-/* ------------------------------------------------------------------ */
-/*  Category                                                           */
-/* ------------------------------------------------------------------ */
+// A field key becomes a property name in the API and a Mongo path (data.<key>),
+// so it is restricted to a safe camelCase identifier.
+export const FIELD_KEY_PATTERN = /^[a-z][a-zA-Z0-9]{1,39}$/;
 
-export interface IInsightCategory extends Document {
-  name: ILocalizedString;
-  slug: ILocalizedString; // generated from the name when empty
-  order: number;
-  active: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-}
+// Names used by the record itself. A field can never take one of these.
+export const RESERVED_KEYS = [
+  "_id",
+  "id",
+  "__v",
+  "data",
+  "status",
+  "publishedAt",
+  "order",
+  "createdAt",
+  "updatedAt",
+  "clear",
+  "constructor",
+  "prototype",
+  "__proto__",
+];
 
-/* ------------------------------------------------------------------ */
-/*  Article                                                            */
-/* ------------------------------------------------------------------ */
+// Types usable in ?filters=... (equality on one value)
+export const FILTERABLE_TYPES: readonly FieldType[] = [
+  "text",
+  "number",
+  "boolean",
+  "select",
+  "multiselect",
+];
 
-export interface IInsightAuthor {
-  name: ILocalizedString;
-  role: ILocalizedString;
-  bio: ILocalizedString;
-  avatar: ILocalizedMedia;
-}
+// Types searched by ?search=...
+export const SEARCHABLE_TYPES: readonly FieldType[] = [
+  "text",
+  "textarea",
+  "url",
+  "email",
+];
 
-export interface IInsightQuote {
-  text: ILocalizedString; // empty = the dark quote block is hidden
-  by: ILocalizedString;
-}
-
-export interface IInsightBody {
-  lead: ILocalizedString;
-  quote: IInsightQuote;
-  paragraphs: ILocalizedString[];
-}
-
-export interface IInsightPlacement {
-  slot: InsightSlot; // "featured" = big tile, "small" = side tile on /blog
-  tone: InsightTone; // background colour of a "small" tile
-  slotOrder: number;
-  showOnHome: boolean;
-  homeFeatured: boolean; // the big tile of the home section (only one)
-  homeOrder: number;
-}
-
-export interface IInsightSeo {
-  metaTitle: ILocalizedString;
-  metaDescription: ILocalizedString;
-  ogTitle: ILocalizedString;
-  ogDescription: ILocalizedString;
-  ogImage: ILocalizedMedia;
-}
-
-export interface IInsight extends Document {
-  category: Types.ObjectId;
-  title: ILocalizedString;
-  slug: ILocalizedString;
-  summary: ILocalizedString;
-  body: IInsightBody;
-  tags: ILocalizedString[];
-  author: IInsightAuthor;
-
-  cardImage: ILocalizedMedia;
-  coverImage: ILocalizedMedia;
-  coverAlt: ILocalizedString;
-
-  publishedAt: Date;
-  readTimeMinutes: number;
-  status: InsightStatus;
-  order: number;
-  placement: IInsightPlacement;
-  relatedInsights: Types.ObjectId[];
-
-  seo: IInsightSeo;
-
-  createdAt: Date;
-  updatedAt: Date;
-}
+// Types that can hold one value per language
+export const LOCALIZABLE_TYPES: readonly FieldType[] = ["text", "textarea"];
 
 /* ------------------------------------------------------------------ */
-/*  Site content (one document: banners, headings and labels)          */
+/*  Field definition                                                   */
 /* ------------------------------------------------------------------ */
 
-export interface ILink {
+export interface IFieldOption {
+  value: string;
   label: ILocalizedString;
-  href: ILocalizedString;
 }
 
-export interface ISectionHeading {
+export interface IInsightField extends Document {
+  key: string; // stored value lives at data.<key>, cannot be changed later
   label: ILocalizedString;
-  title: ILocalizedString;
-  description: ILocalizedString;
-}
-
-export interface IPageBanner {
-  eyebrow: ILocalizedString;
-  title: ILocalizedString;
-  accent: ILocalizedString;
-  description: ILocalizedString;
-  homeLabel: ILocalizedString;
-}
-
-export interface IInsightsContent extends Document {
-  singleton: string;
-
-  home: ISectionHeading & { viewAllButton: ILink; listCount: number };
-
-  listing: {
-    banner: IPageBanner & {
-      currentLabel: ILocalizedString;
-      image: ILocalizedMedia;
-    };
-    highlights: ISectionHeading;
-    social: {
-      enabled: boolean;
-      platform: SocialPlatform;
-      text: ILocalizedString;
-      postedAt: Date;
-      href: string;
-    };
-    promo: {
-      enabled: boolean;
-      title: ILocalizedString;
-      imageAlt: ILocalizedString;
-      href: ILocalizedString;
-      image: ILocalizedMedia;
-    };
-    allPosts: {
-      label: ILocalizedString;
-      title: ILocalizedString;
-      pageSize: number;
-      emptyMessage: ILocalizedString;
-    };
-    seo: Omit<IInsightSeo, "ogImage"> & { ogImage: ILocalizedMedia };
-  };
-
-  detail: {
-    banner: IPageBanner & {
-      insightsLabel: ILocalizedString;
-      currentLabel: ILocalizedString;
-      image: ILocalizedMedia;
-    };
-    heading: ISectionHeading;
-    sidebarCta: {
-      enabled: boolean;
-      badge: ILocalizedString;
-      title: ILocalizedString;
-      text: ILocalizedString;
-      button: ILink;
-      image: ILocalizedMedia;
-    };
-    sidebarCount: number;
-    seoSuffix: ILocalizedString;
-  };
-
-  labels: {
-    readTime: ILocalizedString; // must contain {minutes}
-    tagsLabel: ILocalizedString;
-    writtenByLabel: ILocalizedString;
-    backToAllLabel: ILocalizedString;
-    otherBlogsTitle: ILocalizedString;
-    viewAllLabel: ILocalizedString;
-    readMoreLabel: ILocalizedString;
-  };
-
+  helpText: ILocalizedString;
+  placeholder: ILocalizedString;
+  group: string; // admin form section, e.g. "Basics", "Metrics"
+  type: FieldType;
+  required: boolean;
+  localized: boolean;
+  filterable: boolean;
+  options: IFieldOption[]; // select / multiselect only
+  // Meaning depends on the type:
+  //   number                      -> smallest / largest value
+  //   text, textarea, url, email  -> smallest / largest length (characters)
+  //   multiselect                 -> fewest / most selected options
+  min: number | null;
+  max: number | null;
+  pattern: string; // text only: regular expression the value must match
+  active: boolean; // inactive fields are hidden from the public API and forms
+  order: number;
   createdAt: Date;
   updatedAt: Date;
+}
+
+// The part of a field definition the validation rules need.
+// Plain objects (lean results) and Mongoose documents both fit.
+export interface FieldShape {
+  key: string;
+  type: FieldType;
+  required: boolean;
+  localized: boolean;
+  filterable: boolean;
+  options: { value: string; label?: ILocalizedString }[];
+  min: number | null;
+  max: number | null;
+  pattern: string;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Record (one dynamic insight)                                       */
+/* ------------------------------------------------------------------ */
+
+export interface IDynamicInsight extends Document {
+  // Values keyed by field key:
+  //   text / textarea (localized) -> { en, ar }
+  //   image                       -> { en: [{url, publicId}], ar: [...] }
+  //   everything else             -> the plain value
+  data: Record<string, unknown>;
+  status: RecordStatus;
+  publishedAt: Date; // a future date = scheduled
+  order: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Errors                                                             */
+/* ------------------------------------------------------------------ */
+
+// Thrown inside controllers. sendError turns it into the JSON response.
+export class HttpError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
 }

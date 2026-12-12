@@ -1,77 +1,48 @@
 import { Router } from "express";
 import {
-  getInsightsContent,
-  updateInsightsContent,
-  getInsightsHome,
-  getInsightsHighlights,
-  getInsights,
-  getInsightById,
-  getCategories,
-  getAdminCategories,
-  createCategory,
-  updateCategory,
-  deleteCategory,
-  getAdminInsights,
-  getAdminInsightById,
-  createInsight,
-  updateInsight,
-  deleteInsight,
+  getFields,
+  getAdminFields,
+  createField,
+  updateField,
+  deleteField,
+  getRecords,
+  getAdminRecords,
+  getRecordById,
+  getAdminRecordById,
+  createRecord,
+  updateRecord,
+  deleteRecord,
 } from "./controller";
 import { upload } from "../../middlewares/upload";
-// If your project mounts `adminGuard` globally in app.ts, you can remove the
-// requireAdmin calls below (the guard already protects every write).
 
 const router = Router();
 
-// Fixed field names, see InsightFiles in the frontend store
-const insightFiles = upload.fields([
-  { name: "cardImageEn", maxCount: 1 },
-  { name: "cardImageAr", maxCount: 1 },
-  { name: "coverImageEn", maxCount: 1 },
-  { name: "coverImageAr", maxCount: 1 },
-  { name: "authorAvatarEn", maxCount: 1 },
-  { name: "authorAvatarAr", maxCount: 1 },
-  { name: "seoImageEn", maxCount: 1 },
-  { name: "seoImageAr", maxCount: 1 },
-]);
+// Image fields are checked in the controller (their names come from the field list)
+const recordFiles = upload.any();
 
-// Fixed field names, see InsightsContentFiles in the frontend store
-const contentFiles = upload.fields(
-  [
-    "listingBannerImage",
-    "promoImage",
-    "listingSeoImage",
-    "detailBannerImage",
-    "sidebarCtaImage",
-  ].flatMap((name) => [
-    { name: `${name}En`, maxCount: 1 },
-    { name: `${name}Ar`, maxCount: 1 },
-  ]),
-);
+// IMPORTANT: static paths (/fields, /admin/...) must stay ABOVE "/:id",
+// otherwise "fields" and "admin" would be read as record ids.
 
-router.get("/content", getInsightsContent);
-router.get("/home", getInsightsHome);
-router.get("/highlights", getInsightsHighlights);
-router.get("/categories", getCategories);
+/* ---------- public ---------- */
+router.get("/fields", getFields); // active field definitions (to build forms)
+router.get("/", getRecords); // published records, paged and filterable
 
 /* ---------- admin reads ---------- */
-router.get("/admin/categories", getAdminCategories);
-router.get("/admin/list", getAdminInsights);
-router.get("/admin/:id", getAdminInsightById);
+router.get("/admin/fields", getAdminFields);
+router.get("/admin/list", getAdminRecords);
+router.get("/admin/:id", getAdminRecordById);
 
-/* ---------- public reads (dynamic) ---------- */
-router.get("/", getInsights);
-router.get("/:id", getInsightById);
+/* ---------- public read by id ---------- */
+router.get("/:id", getRecordById);
 
 /* ---------- admin writes ---------- */
-router.patch("/content", contentFiles, updateInsightsContent);
+router.post("/fields", createField);
+router.patch("/fields/:id", updateField);
+router.delete("/fields/:id", deleteField);
 
-router.post("/categories", createCategory);
-router.patch("/categories/:id", updateCategory);
-router.delete("/categories/:id", deleteCategory);
+// requireAdmin runs before multer, so nothing is uploaded without a valid token
+router.post("/", recordFiles, createRecord);
+router.patch("/:id", recordFiles, updateRecord);
+router.delete("/:id", deleteRecord);
 
-router.post("/", insightFiles, createInsight);
-router.patch("/:id", insightFiles, updateInsight);
-router.delete("/:id", deleteInsight);
-
-export const insightRouter = router;
+export const dynamicInsightRouter = router;

@@ -1,5 +1,8 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { BsArrowRight } from "react-icons/bs";
 import {
   FiArrowLeft,
@@ -8,74 +11,36 @@ import {
   FiClock,
 } from "react-icons/fi";
 import { LuQuote } from "react-icons/lu";
-
-/* ---------- Helpers ---------- */
-
-const slug = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-
-// /blog/<title>/<id>
-const blogHref = (title: string, id: number | string) =>
-  `/blog/${slug(title)}/${id}`;
-
-/* ---------- Data (PLACEHOLDERS: replace with your real post) ---------- */
-
-const post = {
-  id: 1,
-  category: "Press release",
-  title: "We were named among the most trusted facilities partners",
-  author: "Admin",
-  authorRole: "Editorial team",
-  authorBio:
-    "Sharing news, milestones and stories from the teams keeping our client sites safe every day.",
-  date: "27 Aug 2026",
-  readTime: "3 min read",
-  image: "/img/blog/1.webp",
-  quote:
-    "Behind every quiet shift is a team that showed up early. This recognition belongs to every officer and engineer on our sites.",
-  quoteBy: "Managing Director",
-  description: [
-    "Recognition follows a year of integrated security and facilities management mandates across offices and multiple markets. Our teams worked around the clock to keep client sites safe, clean and running smoothly.",
-    "The award reflects consistent service quality, fast response times and a workforce that is fully trained and entirely on our own payroll. Clients highlighted our reliability and the way our teams communicate on site.",
-    "We will keep investing in training, technology and people so that every site we manage gets the same standard of care, whether it is a single office or a large estate.",
-  ],
-  tags: ["Security", "Facilities", "Awards", "Company news"],
-};
-
-const otherBlogs = [
-  {
-    id: 2,
-    title: "Command centre rollout",
-    date: "27 Aug 2026",
-    img: "/img/blog/1.webp",
-  },
-  {
-    id: 3,
-    title: "Did you know?",
-    date: "27 Aug 2026",
-    img: "/img/blog/1.webp",
-  },
-  {
-    id: 4,
-    title: "How AI-verified alarms cut false call-outs by half",
-    date: "20 Aug 2026",
-    img: "/img/blog/1.webp",
-  },
-  {
-    id: 5,
-    title: "Meet the night shift officers keeping sites safe",
-    date: "12 Aug 2026",
-    img: "/img/blog/1.webp",
-  },
-];
+import { useLang } from "@/store/useLang";
+import {
+  useGetInsightByIdQuery,
+  useGetInsightFieldsQuery,
+  useGetInsightsQuery,
+  type InsightRecord,
+} from "@/store/insightsApi";
+import {
+  FALLBACK_IMAGE,
+  formatDate,
+  insightHref,
+  optionLabel,
+  pickImage,
+  pickText,
+  readTimeLabel,
+  toParagraphs,
+} from "@/app/blog/components/insightUtils";
 
 /* ---------- Sidebar ---------- */
 
-const Sidebar = () => {
-  const [first, ...rest] = otherBlogs.filter((b) => b.id !== post.id);
+const Sidebar = ({
+  currentId,
+  recent,
+}: {
+  currentId: string;
+  recent: InsightRecord[];
+}) => {
+  const lang = useLang();
+  const others = recent.filter((b) => b._id !== currentId).slice(0, 4);
+  const [first, ...rest] = others;
 
   return (
     <aside className="flex flex-col gap-6 lg:sticky lg:top-28 lg:self-start">
@@ -94,12 +59,12 @@ const Sidebar = () => {
         {/* Featured one */}
         {first && (
           <Link
-            href={blogHref(first.title, first.id)}
+            href={insightHref(pickText(first.title, lang), first._id)}
             className="group relative mt-4 block aspect-16/10 overflow-hidden rounded-2xl bg-slate-800"
           >
             <Image
-              src={first.img}
-              alt={first.title}
+              src={pickImage(first.coverImage, lang)?.url ?? FALLBACK_IMAGE}
+              alt={pickText(first.title, lang)}
               fill
               sizes="380px"
               className="object-cover transition-transform duration-500 group-hover:scale-105"
@@ -107,9 +72,11 @@ const Sidebar = () => {
             <div className="absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-900/20 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
               <div>
-                <p className="text-xs text-slate-300">{first.date}</p>
+                <p className="text-xs text-slate-300">
+                  {formatDate(first.publishedAt, lang)}
+                </p>
                 <h3 className="mt-1 line-clamp-2 text-base font-semibold leading-snug text-white">
-                  {first.title}
+                  {pickText(first.title, lang)}
                 </h3>
               </div>
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-400 text-slate-900 transition-transform duration-300 group-hover:rotate-45">
@@ -121,33 +88,36 @@ const Sidebar = () => {
 
         {/* The rest */}
         <ul className="mt-3 divide-y divide-slate-100">
-          {rest.map((b) => (
-            <li key={b.id}>
-              <Link
-                href={blogHref(b.title, b.id)}
-                className="group flex items-center gap-4 py-4"
-              >
-                <span className="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-200">
-                  <Image
-                    src={b.img}
-                    alt=""
-                    fill
-                    sizes="80px"
-                    className="object-cover transition-transform duration-500 group-hover:scale-110"
-                  />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-800 transition-colors group-hover:text-[#0b3fc7]">
-                    {b.title}
+          {rest.map((b) => {
+            const title = pickText(b.title, lang);
+            return (
+              <li key={b._id}>
+                <Link
+                  href={insightHref(title, b._id)}
+                  className="group flex items-center gap-4 py-4"
+                >
+                  <span className="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-200">
+                    <Image
+                      src={pickImage(b.coverImage, lang)?.url ?? FALLBACK_IMAGE}
+                      alt=""
+                      fill
+                      sizes="80px"
+                      className="object-cover transition-transform duration-500 group-hover:scale-110"
+                    />
                   </span>
-                  <span className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
-                    <FiCalendar size={12} />
-                    {b.date}
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-800 transition-colors group-hover:text-[#0b3fc7]">
+                      {title}
+                    </span>
+                    <span className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
+                      <FiCalendar size={12} />
+                      {formatDate(b.publishedAt, lang)}
+                    </span>
                   </span>
-                </span>
-              </Link>
-            </li>
-          ))}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </div>
 
@@ -188,8 +158,84 @@ const Sidebar = () => {
 
 /* ---------- Page ---------- */
 
+const BackLink = () => (
+  <div className="mt-8">
+    <Link
+      href="/blog"
+      className="group inline-flex items-center gap-2 rounded-full bg-slate-800 py-3 pl-5 pr-6 text-sm font-semibold text-white transition-colors hover:bg-[#0b3fc7]"
+    >
+      <FiArrowLeft
+        size={16}
+        className="transition-transform group-hover:-translate-x-1"
+      />
+      Back to all blogs
+    </Link>
+  </div>
+);
+
 const BlogDetails = () => {
-  const [lead, ...paragraphs] = post.description;
+  const lang = useLang();
+  const params = useParams<{ id: string }>();
+  const id = typeof params?.id === "string" ? params.id : "";
+
+  const { data: fields } = useGetInsightFieldsQuery();
+  const {
+    data: post,
+    isLoading,
+    isError,
+  } = useGetInsightByIdQuery(id, { skip: !id });
+  const { data: recent } = useGetInsightsQuery({
+    limit: 6,
+    sortBy: "publishedAt",
+    sortOrder: "desc",
+  });
+
+  if (isLoading) {
+    return (
+      <section className="bg-slate-50 py-16">
+        <div className="mx-auto max-w-screen-3xl animate-pulse px-5 lg:px-10 2xl:px-25">
+          <div className="h-10 w-2/3 rounded bg-slate-200" />
+          <div className="mt-10 aspect-video rounded-4xl bg-slate-200" />
+        </div>
+      </section>
+    );
+  }
+
+  if (isError || !post) {
+    return (
+      <section className="bg-slate-50 py-16">
+        <div className="mx-auto max-w-screen-3xl px-5 text-center lg:px-10 2xl:px-25">
+          <h1 className="text-2xl font-extrabold text-[#0a1f5c]">
+            This insight could not be found
+          </h1>
+          <p className="mt-3 text-slate-600">
+            It may have been removed or is not published yet.
+          </p>
+          <div className="flex justify-center">
+            <BackLink />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const title = pickText(post.title, lang);
+  const summary = pickText(post.summary, lang);
+  const author = pickText(post.author, lang);
+  const authorRole = pickText(post.authorRole, lang);
+  const authorBio = pickText(post.authorBio, lang);
+  const quote = pickText(post.quote, lang);
+  const quoteBy = pickText(post.quoteBy, lang);
+  const paragraphs = toParagraphs(pickText(post.body, lang));
+  const date = formatDate(post.publishedAt, lang);
+  const readTime = readTimeLabel(post.readTimeMinutes, lang);
+  const cover = pickImage(post.coverImage, lang)?.url ?? FALLBACK_IMAGE;
+  const category = post.category
+    ? optionLabel(fields, "category", post.category, lang)
+    : "";
+  const tags = (post.tags ?? []).map((t) =>
+    optionLabel(fields, "tags", t, lang),
+  );
 
   return (
     <section className="relative overflow-hidden bg-slate-50 pb-16 pt-10 sm:pb-24 sm:pt-14">
@@ -209,41 +255,49 @@ const BlogDetails = () => {
           <div>
             <p className="flex items-center gap-3 text-sm font-semibold text-slate-900">
               <span className="h-0.5 w-10 rounded-full bg-red-500" />
-              Keep In Touch
+              {category || "Keep In Touch"}
             </p>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#0a1f5c] sm:text-4xl lg:text-5xl">
-              Latest Updates From Our Team
+              {title}
             </h1>
           </div>
 
           <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-4 text-sm text-slate-500">
-            <span className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-linear-to-br from-[#0b3fc7] to-sky-500 text-base font-bold text-white">
-                {post.author[0]}
-              </span>
-              <span className="leading-tight">
-                <span className="block font-semibold text-slate-900">
-                  {post.author}
+            {author && (
+              <span className="flex items-center gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-linear-to-br from-[#0b3fc7] to-sky-500 text-base font-bold text-white">
+                  {author[0]}
                 </span>
-                <span className="block text-xs">{post.authorRole}</span>
+                <span className="leading-tight">
+                  <span className="block font-semibold text-slate-900">
+                    {author}
+                  </span>
+                  {authorRole && (
+                    <span className="block text-xs">{authorRole}</span>
+                  )}
+                </span>
               </span>
-            </span>
-            <span className="flex items-center gap-2">
-              <FiCalendar size={16} className="text-[#0b3fc7]" />
-              {post.date}
-            </span>
-            <span className="flex items-center gap-2">
-              <FiClock size={16} className="text-[#0b3fc7]" />
-              {post.readTime}
-            </span>
+            )}
+            {date && (
+              <span className="flex items-center gap-2">
+                <FiCalendar size={16} className="text-[#0b3fc7]" />
+                {date}
+              </span>
+            )}
+            {readTime && (
+              <span className="flex items-center gap-2">
+                <FiClock size={16} className="text-[#0b3fc7]" />
+                {readTime}
+              </span>
+            )}
           </div>
         </div>
 
         {/* Cover image */}
         <div className="relative mt-10 aspect-video overflow-hidden rounded-4xl bg-slate-200 shadow-2xl shadow-slate-900/10 lg:aspect-21/9">
           <Image
-            src={post.image}
-            alt={post.title}
+            src={cover}
+            alt={title}
             fill
             priority
             sizes="100vw"
@@ -256,91 +310,93 @@ const BlogDetails = () => {
           {/* Article */}
           <article className="min-w-0 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10">
             {/* Lead paragraph */}
-            <p className="text-lg font-medium leading-8 text-slate-800 sm:text-xl sm:leading-9">
-              {lead}
-            </p>
+            {summary && (
+              <p className="text-lg font-medium leading-8 text-slate-800 sm:text-xl sm:leading-9">
+                {summary}
+              </p>
+            )}
 
             {/* Pull quote */}
-            <blockquote className="relative my-10 overflow-hidden rounded-3xl bg-linear-to-br from-slate-800 to-slate-900 p-8 text-white sm:p-10">
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-red-400/25 blur-3xl"
-              />
-              <LuQuote
-                aria-hidden
-                className="absolute right-6 top-6 h-20 w-20 text-white/5"
-              />
-              <span className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-red-400 text-slate-900">
-                <LuQuote className="h-5 w-5" />
-              </span>
-              <p className="relative mt-6 text-xl font-semibold leading-relaxed sm:text-2xl">
-                {post.quote}
-              </p>
-              <footer className="relative mt-6 flex items-center gap-3 text-sm">
-                <span className="h-0.5 w-8 rounded-full bg-red-400" />
-                <span className="font-semibold text-slate-200">
-                  {post.quoteBy}
+            {quote && (
+              <blockquote className="relative my-10 overflow-hidden rounded-3xl bg-linear-to-br from-slate-800 to-slate-900 p-8 text-white sm:p-10">
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-red-400/25 blur-3xl"
+                />
+                <LuQuote
+                  aria-hidden
+                  className="absolute right-6 top-6 h-20 w-20 text-white/5"
+                />
+                <span className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-red-400 text-slate-900">
+                  <LuQuote className="h-5 w-5" />
                 </span>
-              </footer>
-            </blockquote>
+                <p className="relative mt-6 text-xl font-semibold leading-relaxed sm:text-2xl">
+                  {quote}
+                </p>
+                {quoteBy && (
+                  <footer className="relative mt-6 flex items-center gap-3 text-sm">
+                    <span className="h-0.5 w-8 rounded-full bg-red-400" />
+                    <span className="font-semibold text-slate-200">
+                      {quoteBy}
+                    </span>
+                  </footer>
+                )}
+              </blockquote>
+            )}
 
-            {/* Description */}
-            <div className="space-y-6 text-base leading-8 text-slate-600 sm:text-lg">
-              {paragraphs.map((p) => (
-                <p key={p}>{p}</p>
-              ))}
-            </div>
+            {/* Body */}
+            {paragraphs.length > 0 && (
+              <div className="space-y-6 text-base leading-8 text-slate-600 sm:text-lg">
+                {paragraphs.map((p, i) => (
+                  <p key={i}>{p}</p>
+                ))}
+              </div>
+            )}
 
             {/* Tags */}
-            <div className="mt-10 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-8">
-              <span className="mr-2 text-sm font-semibold text-slate-900">
-                Tags:
-              </span>
-              {post.tags.map((t) => (
-                <span
-                  key={t}
-                  className="rounded-full bg-slate-100 px-4 py-1.5 text-xs font-semibold text-slate-700"
-                >
-                  {t}
+            {tags.length > 0 && (
+              <div className="mt-10 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-8">
+                <span className="mr-2 text-sm font-semibold text-slate-900">
+                  Tags:
                 </span>
-              ))}
-            </div>
+                {tags.map((t) => (
+                  <span
+                    key={t}
+                    className="rounded-full bg-slate-100 px-4 py-1.5 text-xs font-semibold text-slate-700"
+                  >
+                    {t}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {/* Author box */}
-            <div className="mt-8 flex flex-col gap-5 rounded-2xl bg-slate-50 p-6 sm:flex-row sm:items-center">
-              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-[#0b3fc7] to-sky-500 text-2xl font-bold text-white">
-                {post.author[0]}
-              </span>
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
-                  Written by
-                </p>
-                <p className="mt-1 text-lg font-bold text-slate-900">
-                  {post.author}
-                </p>
-                <p className="mt-1 text-sm leading-relaxed text-slate-600">
-                  {post.authorBio}
-                </p>
+            {author && (
+              <div className="mt-8 flex flex-col gap-5 rounded-2xl bg-slate-50 p-6 sm:flex-row sm:items-center">
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-[#0b3fc7] to-sky-500 text-2xl font-bold text-white">
+                  {author[0]}
+                </span>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+                    Written by
+                  </p>
+                  <p className="mt-1 text-lg font-bold text-slate-900">
+                    {author}
+                  </p>
+                  {authorBio && (
+                    <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                      {authorBio}
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* Back link */}
-            <div className="mt-8">
-              <Link
-                href="/blog"
-                className="group inline-flex items-center gap-2 rounded-full bg-slate-800 py-3 pl-5 pr-6 text-sm font-semibold text-white transition-colors hover:bg-[#0b3fc7]"
-              >
-                <FiArrowLeft
-                  size={16}
-                  className="transition-transform group-hover:-translate-x-1"
-                />
-                Back to all blogs
-              </Link>
-            </div>
+            <BackLink />
           </article>
 
           {/* Sidebar */}
-          <Sidebar />
+          <Sidebar currentId={post._id} recent={recent?.items ?? []} />
         </div>
       </div>
     </section>
