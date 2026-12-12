@@ -59,6 +59,10 @@ const moduleRoutes = [
     path: "/admin-auth",
     route: adminAuthRouter,
   },
+  {
+    path: "/trusted-clients",
+    route: trustedClientsRouter,
+  },
 ];
 
 moduleRoutes.forEach((route) => router.use(route.path, route.route));
