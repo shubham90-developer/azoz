@@ -61,7 +61,7 @@ const WorkProcess = () => {
     );
   }
 
-  if (isError || !data || data.steps.length === 0) return null;
+  if (isError || !data || !data.steps?.length) return null;
 
   const count = data.steps.length;
   // the dashed connector only makes sense when all cards sit in one row

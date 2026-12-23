@@ -17,7 +17,7 @@ const MIN_PER_HALF = 10; // repeat a short logo list so the strip never shows ga
 
 // The track holds two identical halves and slides exactly -50% for a seamless loop.
 const buildHalf = (logos: TrustedLogo[]): TrustedLogo[] => {
-  if (logos.length === 0) return [];
+  if (!Array.isArray(logos) || logos.length === 0) return [];
   const repeat = Math.max(1, Math.ceil(MIN_PER_HALF / logos.length));
   return Array.from({ length: repeat }, () => logos).flat();
 };
