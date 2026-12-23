@@ -2,17 +2,17 @@ import { MenuItemType } from '@/types/menu'
 
 export const MENU_ITEMS: MenuItemType[] = [
   // ENQUIRIES
-  {
-    key: 'enquiries-section',
-    label: 'ENQUIRIES',
-    isTitle: true,
-  },
-  {
-    key: 'enquiries',
-    label: 'Enquiries',
-    icon: 'solar:inbox-bold-duotone',
-    url: '/enquiries',
-  },
+  // {
+  //   key: 'enquiries-section',
+  //   label: 'ENQUIRIES',
+  //   isTitle: true,
+  // },
+  // {
+  //   key: 'enquiries',
+  //   label: 'Enquiries',
+  //   icon: 'solar:inbox-bold-duotone',
+  //   url: '/enquiries',
+  // },
 
   // HOME PAGE
   {
@@ -71,23 +71,23 @@ export const MENU_ITEMS: MenuItemType[] = [
   },
 
   // CONTACT & LEGAL
-  {
-    key: 'contact-legal-section',
-    label: 'CONTACT & LEGAL',
-    isTitle: true,
-  },
-  {
-    key: 'contact-us',
-    label: 'Contact Us',
-    icon: 'solar:phone-calling-bold-duotone',
-    url: '/contact-us',
-  },
-  {
-    key: 'policies-terms',
-    label: 'Policies & Terms',
-    icon: 'solar:shield-check-bold-duotone',
-    url: '/P&T',
-  },
+  // {
+  //   key: 'contact-legal-section',
+  //   label: 'CONTACT & LEGAL',
+  //   isTitle: true,
+  // },
+  // {
+  //   key: 'contact-us',
+  //   label: 'Contact Us',
+  //   icon: 'solar:phone-calling-bold-duotone',
+  //   url: '/contact-us',
+  // },
+  // {
+  //   key: 'policies-terms',
+  //   label: 'Policies & Terms',
+  //   icon: 'solar:shield-check-bold-duotone',
+  //   url: '/P&T',
+  // },
 
   // SETTINGS
   {

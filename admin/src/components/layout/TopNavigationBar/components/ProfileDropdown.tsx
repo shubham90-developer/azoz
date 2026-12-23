@@ -51,7 +51,7 @@ const ProfileDropdown = () => {
 
       <DropdownMenu className="dropdown-menu-end">
         <DropdownHeader as="h6" className="dropdown-header">
-          Welcome To Audit!
+          Welcome To ATP!
         </DropdownHeader>
 
         <div className="dropdown-divider my-1" />
