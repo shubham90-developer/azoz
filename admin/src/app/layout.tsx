@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     template: 'Azoz Admin',
     default: DEFAULT_PAGE_TITLE,
   },
-  description: 'Ecomm Admin',
+  description: 'Azoz Admin',
 }
 
 const splashScreenStyles = `
