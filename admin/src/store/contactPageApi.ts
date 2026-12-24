@@ -122,6 +122,10 @@ export const contactPageApi = createApi({
       transformResponse: (res: Response<ContactEnquiry>) => res.data,
       invalidatesTags: ['QuotationEnquiries'],
     }),
+    deleteQuotationEnquiry: builder.mutation<void, string>({
+      query: (id) => ({ url: `/contact/enquiries/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['QuotationEnquiries'],
+    }),
   }),
 })
 export const {
@@ -131,4 +135,5 @@ export const {
   useDeleteCatalogueMutation,
   useGetQuotationEnquiriesQuery,
   useUpdateQuotationStatusMutation,
+  useDeleteQuotationEnquiryMutation,
 } = contactPageApi

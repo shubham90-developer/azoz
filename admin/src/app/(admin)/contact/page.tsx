@@ -6,6 +6,7 @@ import {
   useUpdateContactPageMutation,
   useGetQuotationEnquiriesQuery,
   useUpdateQuotationStatusMutation,
+  useDeleteQuotationEnquiryMutation,
   useUploadCatalogueMutation,
   useDeleteCatalogueMutation,
   type Language,
@@ -375,7 +376,18 @@ function Enquiries() {
   const [selected, setSelected] = useState<string | null>(null)
   const { currentData: data, isFetching, isError, refetch } = useGetQuotationEnquiriesQuery({ page, limit: 20, ...(status ? { status } : {}) })
   const [update, { isLoading: updating }] = useUpdateQuotationStatusMutation()
+  const [deleteEnquiry, { isLoading: deleting }] = useDeleteQuotationEnquiryMutation()
   const detail = data?.data.find((e) => e._id === selected)
+  async function remove(e: ContactEnquiry) {
+    if (!window.confirm(`Delete the quotation enquiry from ${e.fullName || 'this customer'}? This action cannot be undone.`)) return
+    try {
+      await deleteEnquiry(e._id).unwrap()
+      if (selected === e._id) setSelected(null)
+      toast.success('Quotation enquiry deleted successfully')
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
   async function change(e: ContactEnquiry, value: EnquiryStatus) {
     try {
       await update({ id: e._id, status: value }).unwrap()
@@ -452,9 +464,20 @@ function Enquiries() {
                     </select>
                   </td>
                   <td>
-                    <button className="btn btn-sm btn-outline-primary" onClick={() => setSelected(e._id)}>
-                      View
-                    </button>
+                    <div className="d-flex gap-2">
+                      <button className="btn btn-sm btn-outline-primary" onClick={() => setSelected(e._id)}>
+                        View
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger"
+                        disabled={deleting}
+                        onClick={() => remove(e)}
+                        aria-label={`Delete quotation enquiry from ${e.fullName || 'customer'}`}
+                        title="Delete enquiry">
+                        <i className="ri-delete-bin-line" aria-hidden="true" /> Delete
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

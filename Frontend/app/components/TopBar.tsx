@@ -83,7 +83,7 @@ const TopBar = () => {
             <span>{email}</span>
           </Link>
 
-          <Link
+          {/* <Link
             href={mapHref(site?.googleMapsUrl ?? "", address)}
             target="_blank"
             rel="noopener noreferrer"
@@ -95,7 +95,7 @@ const TopBar = () => {
               aria-hidden
             />
             <bdi>{address}</bdi>
-          </Link>
+          </Link> */}
         </div>
 
         {/* Social links + language */}
