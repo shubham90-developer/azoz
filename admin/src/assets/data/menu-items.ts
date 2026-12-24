@@ -13,7 +13,12 @@ export const MENU_ITEMS: MenuItemType[] = [
   //   icon: 'solar:inbox-bold-duotone',
   //   url: '/enquiries',
   // },
-
+  {
+    key: 'dashboard',
+    label: 'Dashboard',
+    icon: 'solar:widget-bold-duotone',
+    url: '/dashboard',
+  },
   // HOME PAGE
   {
     key: 'home-page-section',
