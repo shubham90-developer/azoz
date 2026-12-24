@@ -45,6 +45,19 @@ export const MENU_ITEMS: MenuItemType[] = [
     url: '/projects',
   },
 
+  {
+    key: 'why-choose-us',
+    label: 'Why Choose Us',
+    icon: 'solar:check-circle-bold-duotone',
+    url: '/why-choose-us',
+  },
+  {
+    key: 'global-footprint',
+    label: 'Global Footprint',
+    icon: 'solar:global-bold-duotone',
+    url: '/global-footprint',
+  },
+
   // SERVICES & CONTENT
   {
     key: 'services-content-section',
@@ -70,6 +83,43 @@ export const MENU_ITEMS: MenuItemType[] = [
     url: '/faq',
   },
 
+  {
+    key: 'service-areas',
+    label: 'Service Areas',
+    icon: 'solar:map-point-bold-duotone',
+    url: '/service-areas',
+  },
+  {
+    key: 'industries',
+    label: 'Industries',
+    icon: 'solar:buildings-bold-duotone',
+    url: '/industries',
+  },
+  {
+    key: 'appointment-banner',
+    label: 'Appointment Banner',
+    icon: 'solar:calendar-bold-duotone',
+    url: '/appointment-banner',
+  },
+  {
+    key: 'gallery',
+    label: 'Gallery',
+    icon: 'solar:gallery-bold-duotone',
+    url: '/gallery',
+  },
+  {
+    key: 'testimonials',
+    label: 'Testimonials',
+    icon: 'solar:star-bold-duotone',
+    url: '/testimonials',
+  },
+  {
+    key: 'careers',
+    label: 'Careers',
+    icon: 'solar:case-round-bold-duotone',
+    url: '/careers',
+  },
+
   // CONTACT & LEGAL
   // {
   //   key: 'contact-legal-section',
@@ -88,6 +138,25 @@ export const MENU_ITEMS: MenuItemType[] = [
   //   icon: 'solar:shield-check-bold-duotone',
   //   url: '/P&T',
   // },
+
+  // LEGAL
+  {
+    key: 'legal-section',
+    label: 'LEGAL',
+    isTitle: true,
+  },
+  {
+    key: 'privacy-policy',
+    label: 'Privacy Policy',
+    icon: 'solar:shield-check-bold-duotone',
+    url: '/privacy-policy',
+  },
+  {
+    key: 'terms-and-conditions',
+    label: 'Terms & Conditions',
+    icon: 'solar:document-text-bold-duotone',
+    url: '/terms-and-conditions',
+  },
 
   // SETTINGS
   {

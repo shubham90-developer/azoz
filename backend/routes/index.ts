@@ -1,5 +1,6 @@
 import { Router } from "express";
 
+// Existing modules
 import { homeBnnerRouter } from "../modules/home-banner/bannerRoute";
 import { homeAboutRouter } from "../modules/home-about/homeAboutRoute";
 import { workProcessRouter } from "../modules/work-process/routes";
@@ -12,9 +13,22 @@ import { dynamicInsightRouter } from "../modules/insights/routes";
 import { siteSettingsRouter } from "../modules/settings/routes";
 import { adminAuthRouter } from "../modules/admin-auth/admin.routes";
 
+// New modules
+import { whyChooseUsRouter } from "../modules/why-choose-us/routes";
+import { globalFootprintRouter } from "../modules/global-footprint/routes";
+import { industriesRouter } from "../modules/industries/routes";
+import { careersRouter } from "../modules/careers/routes";
+import { galleryRouter } from "../modules/gallery/routes";
+import { testimonialsRouter } from "../modules/testimonials/routes";
+import { privacyPolicyRouter } from "../modules/privacy-policy/routes";
+import { termsAndConditionsRouter } from "../modules/terms-and-conditions/routes";
+import { serviceAreasRouter } from "../modules/service-areas/routes";
+import { appointmentBannerRouter } from "../modules/appointment-banner/routes";
+
 const router = Router();
 
 const moduleRoutes = [
+  // Existing routes
   {
     path: "/banners",
     route: homeBnnerRouter,
@@ -59,9 +73,47 @@ const moduleRoutes = [
     path: "/admin-auth",
     route: adminAuthRouter,
   },
+
+  // New routes
   {
-    path: "/trusted-clients",
-    route: trustedClientsRouter,
+    path: "/why-choose-us",
+    route: whyChooseUsRouter,
+  },
+  {
+    path: "/global-footprint",
+    route: globalFootprintRouter,
+  },
+  {
+    path: "/industries",
+    route: industriesRouter,
+  },
+  {
+    path: "/careers",
+    route: careersRouter,
+  },
+  {
+    path: "/gallery",
+    route: galleryRouter,
+  },
+  {
+    path: "/testimonials",
+    route: testimonialsRouter,
+  },
+  {
+    path: "/privacy-policy",
+    route: privacyPolicyRouter,
+  },
+  {
+    path: "/terms-and-conditions",
+    route: termsAndConditionsRouter,
+  },
+  {
+    path: "/service-areas",
+    route: serviceAreasRouter,
+  },
+  {
+    path: "/appointment-banner",
+    route: appointmentBannerRouter,
   },
 ];
 
