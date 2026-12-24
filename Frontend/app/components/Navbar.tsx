@@ -8,7 +8,10 @@ import { FiArrowRight, FiChevronDown, FiMenu, FiX } from "react-icons/fi";
 import Logo from "./Logo";
 import ThemeBtnOne from "./ThemeBtn";
 import LanguageToggle from "./LanguageToggle";
-import { useSite, type ServiceCard } from "@/store/settingApi";
+import { useSite } from "@/store/settingApi";
+import { useGetServicesQuery } from "@/store/servicesApi";
+
+type ServiceCard = { label: string; tag: string; href: string; image: string };
 
 type NavItem = { label: string; href: string; children?: ServiceCard[] };
 
@@ -19,15 +22,21 @@ const FALLBACK: NavItem[] = [
 ];
 
 const useNavItems = (): NavItem[] => {
-  const { site, tr } = useSite();
+  const { site, tr, lang } = useSite();
+  const { currentData: services } = useGetServicesQuery(lang);
+  const cards: ServiceCard[] = (services ?? [])
+    .filter((service) => service._id && service.slug)
+    .map((service) => ({
+      label: service.card.title,
+      tag: service.card.tagline,
+      href: `/services/${service.slug}/${service._id}`,
+      image: service.cardImage?.[0]?.url ?? "",
+    }));
   if (!site?.navLinks) return FALLBACK;
   return site.navLinks.map((l) => ({
     label: tr(l.label),
     href: l.href || "/",
-    children:
-      l.href === "/services" && site.serviceCards?.length
-        ? site.serviceCards
-        : undefined,
+    children: l.href === "/services" && cards.length ? cards : undefined,
   }));
 };
 
@@ -54,7 +63,6 @@ const ImageCard = ({
   onClick: () => void;
   sizes: string;
 }) => {
-  const { tr } = useSite();
   return (
     <Link
       href={item.href || "/services"}
@@ -66,7 +74,7 @@ const ImageCard = ({
       <Image
         src={item.image || "/img/services/s1.webp"}
         unoptimized={item.image?.startsWith("http")}
-        alt={`${tr(item.tag)} ${tr(item.label)}`}
+        alt={`${item.tag} ${item.label}`}
         fill
         sizes={sizes}
         className="object-cover transition-transform duration-500 group-hover:scale-110"
@@ -77,10 +85,10 @@ const ImageCard = ({
       </span>
       <div className="absolute inset-x-0 bottom-0 p-3">
         <p className="text-[10px] font-extrabold uppercase tracking-wider text-red-400">
-          {tr(item.tag)}
+          {item.tag}
         </p>
         <p className="text-sm font-semibold leading-tight text-white">
-          {tr(item.label)}
+          {item.label}
         </p>
       </div>
     </Link>
