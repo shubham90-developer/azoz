@@ -1,52 +1,11 @@
 "use client";
 
+import { useGetServiceAreasQuery } from "@/store/serviceAreasApi";
+import type { Localized } from "@/store/bannerApi";
+import { useLang } from "@/store/useLang";
+
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-
-const industries = [
-  {
-    id: "01",
-    title: "Operable Wall Abu Dhabi",
-    desc: "Advanced operable wall systems in Abu Dhabi for hotels, offices, and commercial spaces.",
-    img: "/img/services/s1.webp",
-  },
-  {
-    id: "02",
-    title: "Operable Wall Dubai",
-    desc: "Smart operable wall installations in Dubai for modern space management needs.",
-    img: "/img/services/s2.webp",
-  },
-  {
-    id: "03",
-    title: "Operable Wall Sharjah",
-    desc: "Flexible and acoustic operable wall solutions tailored for Sharjah businesses.",
-    img: "/img/services/s3.webp",
-  },
-  {
-    id: "04",
-    title: "Operable Wall Ajman",
-    desc: "Premium operable wall solutions in Ajman, delivering flexible space management and acoustic performance.",
-    img: "/img/services/s4.webp",
-  },
-  {
-    id: "05",
-    title: "Operable Wall Ras Al Khaimah",
-    desc: "Premium operable wall solutions in Ras Al Khaimah, offering flexible space management and acoustic privacy.",
-    img: "/img/services/s5.webp",
-  },
-  {
-    id: "06",
-    title: "Operable Wall Fujairah",
-    desc: "Premium operable wall solutions in Fujairah, delivering flexible space management and acoustic performance.",
-    img: "/img/services/s6.webp",
-  },
-  {
-    id: "07",
-    title: "Operable Wall Al Ain",
-    desc: "Premium operable wall solutions in Al Ain, providing flexible space management and acoustic privacy.",
-    img: "/img/services/s7.webp",
-  },
-];
 
 const iconProps = {
   viewBox: "0 0 24 24",
@@ -73,9 +32,20 @@ const navButtonClass =
   "flex h-11 w-11 items-center justify-center rounded-full bg-white text-slate-800 shadow-md transition-colors hover:bg-slate-800 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-800 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-40";
 
 const IndustriesWeServe = () => {
+  const lang = useLang();
+  const { data, isLoading, isError } = useGetServiceAreasQuery();
+  const tr = (value?: Localized) =>
+    value?.[lang] || value?.en || value?.ar || "";
+  const industries = (data ?? []).map((item, index) => ({
+    id: item._id,
+    number: String(index + 1).padStart(2, "0"),
+    title: tr(item.title),
+    desc: tr(item.description),
+    img: item.image?.url || "",
+  }));
   const trackRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
-  const [pageCount, setPageCount] = useState(industries.length);
+  const [pageCount, setPageCount] = useState(1);
 
   // Width of one card + the gap between cards
   const getStep = useCallback(() => {
@@ -90,7 +60,11 @@ const IndustriesWeServe = () => {
   const update = useCallback(() => {
     const track = trackRef.current;
     const step = getStep();
-    if (!track || !step) return;
+    if (!track || !step) {
+      setPageCount(1);
+      setActive(0);
+      return;
+    }
 
     const gap = step - (track.firstElementChild as HTMLElement).offsetWidth;
     const visible = Math.max(1, Math.round((track.clientWidth + gap) / step));
@@ -104,12 +78,18 @@ const IndustriesWeServe = () => {
     }
     const index = Math.round(track.scrollLeft / step);
     setActive(Math.min(Math.max(index, 0), pages - 1));
-  }, [getStep]);
+  }, [getStep, industries.length]);
 
   useEffect(() => {
     update();
+    const track = trackRef.current;
+    const observer = new ResizeObserver(update);
+    if (track) observer.observe(track);
     window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
   }, [update]);
 
   const scrollToIndex = (index: number) => {
@@ -135,8 +115,10 @@ const IndustriesWeServe = () => {
               Industries We Serve
             </p>
             <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#0a1f5c] sm:text-3xl">
-              Operable Wall Abu Dhabi | Movable Wall Systems & Acoustic
-              Partitions UAE
+              {industries[0]?.title ? industries[0].title + " | " : ""}
+              {lang === "ar"
+                ? "أنظمة الجدران المتحركة والقواطع الصوتية"
+                : "Movable Wall Systems & Acoustic Partitions UAE"}
             </h2>
           </div>
 
@@ -151,30 +133,53 @@ const IndustriesWeServe = () => {
           </div>
         </div>
 
+        {!industries.length && (
+          <p
+            role={isError ? "alert" : "status"}
+            className="py-6 text-center text-sm text-slate-500"
+          >
+            {isLoading
+              ? lang === "ar"
+                ? "جارٍ التحميل…"
+                : "Loading service areas…"
+              : isError
+                ? lang === "ar"
+                  ? "تعذر تحميل المحتوى."
+                  : "Unable to load service areas."
+                : lang === "ar"
+                  ? "لا توجد بيانات متاحة."
+                  : "No service areas available."}
+          </p>
+        )}
         {/* Carousel */}
         <div
           ref={trackRef}
+          dir="ltr"
           onScroll={update}
           className="mt-14 flex snap-x snap-mandatory gap-6 overflow-x-auto scroll-smooth pb-2 [-ms-overflow-style:none] scrollbar-none [&::-webkit-scrollbar]:hidden"
         >
           {industries.map((item) => (
             <article
               key={item.id}
+              dir={lang === "ar" ? "rtl" : "ltr"}
               className="w-[72%] shrink-0 snap-start sm:w-[calc((100%-24px)/2)] md:w-[calc((100%-48px)/3)] lg:w-[calc((100%-72px)/4)] xl:w-[calc((100%-120px)/6)]"
             >
               <div className="group relative block aspect-7/8 overflow-hidden rounded-2xl bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-800 focus-visible:ring-offset-2">
-                <Image
-                  src={item.img}
-                  alt={item.title}
-                  fill
-                  sizes="(min-width: 1280px) 16vw, (min-width: 1024px) 24vw, (min-width: 768px) 32vw, (min-width: 640px) 48vw, 72vw"
-                  className="object-cover transition-transform duration-500 group-hover:scale-105"
-                />
+                {item.img && (
+                  <Image
+                    src={item.img}
+                    unoptimized
+                    alt={item.title}
+                    fill
+                    sizes="(min-width: 1280px) 16vw, (min-width: 1024px) 24vw, (min-width: 768px) 32vw, (min-width: 640px) 48vw, 72vw"
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                )}
                 <div className="absolute inset-0 bg-linear-to-t from-slate-900/90 via-slate-900/20 to-transparent" />
 
                 <div className="absolute inset-x-0 bottom-0 p-4">
                   <div className="flex items-center gap-2 text-[10px] font-semibold text-white">
-                    <span>{item.id}</span>
+                    <span>{item.number}</span>
                     <span className="h-px w-6 bg-white/70" />
                   </div>
                   <div className="mt-2 flex items-end justify-between gap-3">
@@ -193,44 +198,46 @@ const IndustriesWeServe = () => {
         </div>
 
         {/* Controls */}
-        <div className="mt-10 flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => scrollByStep(-1)}
-            disabled={active === 0}
-            aria-label="Previous services"
-            className={navButtonClass}
-          >
-            <ChevronLeft />
-          </button>
+        {industries.length > 0 && (
+          <div className="mt-10 flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => scrollByStep(-1)}
+              disabled={active === 0}
+              aria-label="Previous services"
+              className={navButtonClass}
+            >
+              <ChevronLeft />
+            </button>
 
-          <div className="flex items-center gap-2">
-            {Array.from({ length: pageCount }, (_, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => scrollToIndex(i)}
-                aria-label={`Go to slide ${i + 1}`}
-                aria-current={i === active}
-                className={`h-2 rounded-full transition-all ${
-                  i === active
-                    ? "w-6 bg-slate-800"
-                    : "w-2 bg-slate-300 hover:bg-slate-400"
-                }`}
-              />
-            ))}
+            <div className="flex items-center gap-2">
+              {Array.from({ length: pageCount }, (_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => scrollToIndex(i)}
+                  aria-label={`Go to slide ${i + 1}`}
+                  aria-current={i === active}
+                  className={`h-2 rounded-full transition-all ${
+                    i === active
+                      ? "w-6 bg-slate-800"
+                      : "w-2 bg-slate-300 hover:bg-slate-400"
+                  }`}
+                />
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => scrollByStep(1)}
+              disabled={active >= pageCount - 1}
+              aria-label="Next services"
+              className={navButtonClass}
+            >
+              <ChevronRight />
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => scrollByStep(1)}
-            disabled={active >= pageCount - 1}
-            aria-label="Next services"
-            className={navButtonClass}
-          >
-            <ChevronRight />
-          </button>
-        </div>
+        )}
       </div>
     </section>
   );

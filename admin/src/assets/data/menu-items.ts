@@ -119,6 +119,12 @@ export const MENU_ITEMS: MenuItemType[] = [
     icon: 'solar:case-round-bold-duotone',
     url: '/careers',
   },
+  {
+    key: 'career-applications',
+    label: 'Career Applications',
+    icon: 'solar:inbox-bold-duotone',
+    url: '/career-applications',
+  },
 
   // CONTACT & LEGAL
   // {
@@ -163,6 +169,12 @@ export const MENU_ITEMS: MenuItemType[] = [
     key: 'general-settings-section',
     label: 'SETTINGS',
     isTitle: true,
+  },
+  {
+    key: 'contact-page',
+    label: 'Contact Us',
+    icon: 'solar:phone-bold-duotone',
+    url: '/contact',
   },
   {
     key: 'settings',

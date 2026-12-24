@@ -1,27 +1,44 @@
-import { Metadata } from "next";
+"use client";
+
+import { useEffect, useState } from "react";
 import BreadcrumbBanner from "../components/BreadcrumbBanner";
 import PrivacyPolicy from "./components/PrivacyPolicy";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy | ALTHARWANEYA INTERIOR SOLUTIONS UAE",
-  description:
-    "Read the privacy policy of ALTHARWANEYA INTERIOR SOLUTIONS to understand how we collect, use, protect, and manage your personal information when you visit our website or contact us about our services.",
-  openGraph: {
-    title: "Privacy Policy | ALTHARWANEYA INTERIOR SOLUTIONS",
-    description:
-      "Learn how ALTHARWANEYA INTERIOR SOLUTIONS handles personal information, protects user privacy, and manages data collected through our website and services.",
-    type: "website",
-  },
-};
-
 const PrivacyPolicyPage = () => {
+  const [isArabic, setIsArabic] = useState(false);
+
+  useEffect(() => {
+    const updateLanguage = () => {
+      setIsArabic(document.documentElement.lang.toLowerCase().startsWith("ar"));
+    };
+
+    updateLanguage();
+
+    const observer = new MutationObserver(updateLanguage);
+
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["lang"],
+    });
+
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <main>
+    <main dir={isArabic ? "rtl" : "ltr"}>
       <BreadcrumbBanner
-        eyebrow="LEGAL INFORMATION"
-        title="Your Privacy "
-        accent="Matters"
-        breadcrumb={[{ label: "Home", href: "/" }, { label: "Privacy Policy" }]}
+        eyebrow={isArabic ? "المعلومات القانونية" : "LEGAL INFORMATION"}
+        title={isArabic ? "خصوصيتك " : "Your Privacy "}
+        accent={isArabic ? "تهمنا" : "Matters"}
+        breadcrumb={[
+          {
+            label: isArabic ? "الرئيسية" : "Home",
+            href: "/",
+          },
+          {
+            label: isArabic ? "سياسة الخصوصية" : "Privacy Policy",
+          },
+        ]}
         image="/img/breadcrumb/1.png"
       />
 

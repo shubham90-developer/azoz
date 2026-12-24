@@ -11,6 +11,18 @@ import { projectsApi } from "./projectsAPi";
 
 import { siteSettingsApi } from "./settingApi";
 
+import { whyChooseUsApi } from "./whyChooseUsApi";
+import { globalFootprintApi } from "./globalFootprintApi";
+import { industriesApi } from "./industriesApi";
+import { careersApi } from "./careersApi";
+import { galleryApi } from "./galleryApi";
+import { testimonialsApi } from "./testimonialsApi";
+import { privacyPolicyApi } from "./privacyPolicyApi";
+import { termsAndConditionsApi } from "./termsAndConditionsApi";
+import { serviceAreasApi } from "./serviceAreasApi";
+import { appointmentBannerApi } from "./appointmentBannerApi";
+import { contactPageApi } from "./contactPageApi";
+
 // A function (not a single shared store) so every request/render tree gets its own store
 export const makeStore = () =>
   configureStore({
@@ -25,6 +37,17 @@ export const makeStore = () =>
       [servicesApi.reducerPath]: servicesApi.reducer,
       [insightsApi.reducerPath]: insightsApi.reducer,
       [projectsApi.reducerPath]: projectsApi.reducer,
+      [whyChooseUsApi.reducerPath]: whyChooseUsApi.reducer,
+      [globalFootprintApi.reducerPath]: globalFootprintApi.reducer,
+      [industriesApi.reducerPath]: industriesApi.reducer,
+      [careersApi.reducerPath]: careersApi.reducer,
+      [galleryApi.reducerPath]: galleryApi.reducer,
+      [testimonialsApi.reducerPath]: testimonialsApi.reducer,
+      [privacyPolicyApi.reducerPath]: privacyPolicyApi.reducer,
+      [termsAndConditionsApi.reducerPath]: termsAndConditionsApi.reducer,
+      [serviceAreasApi.reducerPath]: serviceAreasApi.reducer,
+      [appointmentBannerApi.reducerPath]: appointmentBannerApi.reducer,
+      [contactPageApi.reducerPath]: contactPageApi.reducer,
     },
     middleware: (getDefault) =>
       getDefault().concat(
@@ -38,6 +61,17 @@ export const makeStore = () =>
         servicesApi.middleware,
         insightsApi.middleware,
         projectsApi.middleware,
+        whyChooseUsApi.middleware,
+        globalFootprintApi.middleware,
+        industriesApi.middleware,
+        careersApi.middleware,
+        galleryApi.middleware,
+        testimonialsApi.middleware,
+        privacyPolicyApi.middleware,
+        termsAndConditionsApi.middleware,
+        serviceAreasApi.middleware,
+        appointmentBannerApi.middleware,
+        contactPageApi.middleware,
       ),
   });
 

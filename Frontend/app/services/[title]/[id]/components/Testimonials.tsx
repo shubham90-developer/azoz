@@ -1,5 +1,9 @@
 "use client";
 
+import { useGetTestimonialsQuery } from "@/store/testimonialsApi";
+import type { Localized } from "@/store/bannerApi";
+import { useLang } from "@/store/useLang";
+
 import { useEffect, useRef, useState } from "react";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Autoplay, Pagination } from "swiper/modules";
@@ -9,19 +13,16 @@ import { LuArrowLeft, LuArrowRight, LuQuote, LuStar } from "react-icons/lu";
 import "swiper/css";
 import "swiper/css/pagination";
 
-// PLACEHOLDERS – replace with real client reviews (and real ratings) before going live.
-const testimonials = Array.from({ length: 6 }, (_, i) => ({
-  id: i,
-  quote: "Add a real client review here.",
-  name: "Client Name",
-  role: "Company, City",
-  rating: 5,
-}));
-
 const arrowBtn =
   "flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-white text-[#0a1f5c] shadow-sm transition hover:border-[#0a1f5c] hover:bg-[#0a1f5c] hover:text-red-400";
 
-type Testimonial = (typeof testimonials)[number];
+type Testimonial = {
+  id: string;
+  quote: string;
+  name: string;
+  role: string;
+  rating: number;
+};
 
 const Card = ({ t }: { t: Testimonial }) => (
   <figure className="flex h-full flex-col rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-blue-900/10">
@@ -59,6 +60,19 @@ const Card = ({ t }: { t: Testimonial }) => (
 );
 
 const Testimonials = () => {
+  const lang = useLang();
+  const { data, isLoading, isError } = useGetTestimonialsQuery();
+  const tr = (value?: Localized) =>
+    value?.[lang] || value?.en || value?.ar || "";
+  const testimonials: Testimonial[] = (data ?? []).map((item) => ({
+    id: item._id,
+    quote: tr(item.quote),
+    name: tr(item.clientName),
+    role: [tr(item.role), tr(item.company), tr(item.city)]
+      .filter(Boolean)
+      .join(", "),
+    rating: item.rating,
+  }));
   const swiper = useRef<SwiperType | null>(null);
   const [mounted, setMounted] = useState(false);
 
@@ -91,6 +105,7 @@ const Testimonials = () => {
           <div className="flex gap-3">
             <button
               type="button"
+              disabled={testimonials.length < 2}
               aria-label="Previous"
               onClick={() => swiper.current?.slidePrev()}
               className={arrowBtn}
@@ -99,6 +114,7 @@ const Testimonials = () => {
             </button>
             <button
               type="button"
+              disabled={testimonials.length < 2}
               aria-label="Next"
               onClick={() => swiper.current?.slideNext()}
               className={arrowBtn}
@@ -109,11 +125,30 @@ const Testimonials = () => {
         </div>
 
         {/* slider */}
-        {mounted ? (
+        {!testimonials.length ? (
+          <p
+            role={isError ? "alert" : "status"}
+            className="py-6 text-center text-sm text-slate-500"
+          >
+            {isLoading
+              ? lang === "ar"
+                ? "جارٍ التحميل…"
+                : "Loading testimonials…"
+              : isError
+                ? lang === "ar"
+                  ? "تعذر تحميل المحتوى."
+                  : "Unable to load testimonials."
+                : lang === "ar"
+                  ? "لا توجد بيانات متاحة."
+                  : "No testimonials available."}
+          </p>
+        ) : mounted ? (
           <Swiper
+            key={`${lang}-${testimonials.map((item) => item.id).join(",")}`}
+            dir={lang === "ar" ? "rtl" : "ltr"}
             modules={[Autoplay, Pagination]}
             onSwiper={(s) => (swiper.current = s)}
-            loop
+            loop={testimonials.length > 3}
             grabCursor
             spaceBetween={24}
             slidesPerView={1}
@@ -121,11 +156,15 @@ const Testimonials = () => {
               768: { slidesPerView: 2 },
               1024: { slidesPerView: 3 },
             }}
-            autoplay={{
-              delay: 4500,
-              disableOnInteraction: false,
-              pauseOnMouseEnter: true,
-            }}
+            autoplay={
+              testimonials.length > 1
+                ? {
+                    delay: 4500,
+                    disableOnInteraction: false,
+                    pauseOnMouseEnter: true,
+                  }
+                : false
+            }
             pagination={{ clickable: true }}
             className="mt-12! pb-14! pt-3!"
             style={

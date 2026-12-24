@@ -24,6 +24,8 @@ import { privacyPolicyRouter } from "../modules/privacy-policy/routes";
 import { termsAndConditionsRouter } from "../modules/terms-and-conditions/routes";
 import { serviceAreasRouter } from "../modules/service-areas/routes";
 import { appointmentBannerRouter } from "../modules/appointment-banner/routes";
+import { careerApplicationsRouter } from "../modules/career-applications/routes";
+import { contactRouter } from "../modules/contact/routes";
 
 const router = Router();
 
@@ -114,6 +116,14 @@ const moduleRoutes = [
   {
     path: "/appointment-banner",
     route: appointmentBannerRouter,
+  },
+  {
+    path: "/career-applications",
+    route: careerApplicationsRouter,
+  },
+  {
+    path: "/contact",
+    route: contactRouter,
   },
 ];
 

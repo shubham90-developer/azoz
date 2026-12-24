@@ -12,11 +12,13 @@ import {
 } from "react-icons/fi";
 import { LuQuote } from "react-icons/lu";
 import { useLang } from "@/store/useLang";
+import BreadcrumbBanner from "@/app/components/BreadcrumbBanner";
 import {
   useGetInsightByIdQuery,
   useGetInsightFieldsQuery,
   useGetInsightsQuery,
   type InsightRecord,
+  type Lang,
 } from "@/store/insightsApi";
 import {
   FALLBACK_IMAGE,
@@ -29,16 +31,62 @@ import {
   toParagraphs,
 } from "@/app/blog/components/insightUtils";
 
+/* ---------- Static interface text (English / Arabic) ---------- */
+const UI = {
+  en: {
+    otherBlogs: "Other blogs",
+    viewAll: "View all",
+    freeQuote: "Free quote",
+    promoTitle: "A safer, smarter tomorrow together.",
+    promoDescription: "Talk to our team for a free site visit and quote anywhere in the UAE.",
+    quoteButton: "Get a Free Quote",
+    back: "Back to all blogs",
+    notFound: "This insight could not be found",
+    notFoundDescription: "It may have been removed or is not published yet.",
+    keepInTouch: "Keep In Touch",
+    tags: "Tags:",
+    writtenBy: "Written by",
+    bannerEyebrow: "NEWS, IDEAS & INSPIRATION",
+    bannerTitle: "Insights & ",
+    bannerAccent: "Articles",
+    home: "Home",
+    insights: "Insights",
+    articleDetails: "Article Details",
+  },
+  ar: {
+    otherBlogs: "مقالات أخرى",
+    viewAll: "عرض الكل",
+    freeQuote: "عرض سعر مجاني",
+    promoTitle: "معًا نحو مستقبل أكثر أمانًا وذكاءً.",
+    promoDescription: "تواصل مع فريقنا للحصول على زيارة ميدانية وعرض سعر مجاني في أي مكان في الإمارات.",
+    quoteButton: "احصل على عرض سعر مجاني",
+    back: "العودة إلى جميع المقالات",
+    notFound: "تعذر العثور على هذا المقال",
+    notFoundDescription: "ربما تمت إزالته أو لم يُنشر بعد.",
+    keepInTouch: "ابقَ على تواصل",
+    tags: "الوسوم:",
+    writtenBy: "بقلم",
+    bannerEyebrow: "أخبار وأفكار وإلهام",
+    bannerTitle: "رؤى و",
+    bannerAccent: "مقالات",
+    home: "الرئيسية",
+    insights: "الرؤى والمقالات",
+    articleDetails: "تفاصيل المقال",
+  },
+} satisfies Record<Lang, Record<string, string>>;
+
 /* ---------- Sidebar ---------- */
 
 const Sidebar = ({
   currentId,
   recent,
+  lang,
 }: {
   currentId: string;
   recent: InsightRecord[];
+  lang: Lang;
 }) => {
-  const lang = useLang();
+  const t = UI[lang];
   const others = recent.filter((b) => b._id !== currentId).slice(0, 4);
   const [first, ...rest] = others;
 
@@ -47,12 +95,12 @@ const Sidebar = ({
       {/* Other blogs */}
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-lg font-bold text-[#0a1f5c]">Other blogs</h2>
+          <h2 className="text-lg font-bold text-[#0a1f5c]">{t.otherBlogs}</h2>
           <Link
             href="/blog"
             className="text-xs font-semibold uppercase tracking-widest text-[#0b3fc7] hover:underline"
           >
-            View all
+            {t.viewAll}
           </Link>
         </div>
 
@@ -80,7 +128,7 @@ const Sidebar = ({
                 </h3>
               </div>
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-400 text-slate-900 transition-transform duration-300 group-hover:rotate-45">
-                <FiArrowUpRight size={16} />
+                <FiArrowUpRight size={16} className="rtl:-scale-x-100" />
               </span>
             </div>
           </Link>
@@ -134,21 +182,20 @@ const Sidebar = ({
 
         <div className="relative p-7">
           <span className="inline-flex rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-widest text-white backdrop-blur">
-            Free quote
+            {t.freeQuote}
           </span>
           <h3 className="mt-4 text-2xl font-extrabold leading-tight text-white">
-            A safer, smarter tomorrow together.
+            {t.promoTitle}
           </h3>
           <p className="mt-3 text-sm leading-relaxed text-slate-300">
-            Talk to our team for a free site visit and quote anywhere in the
-            UAE.
+            {t.promoDescription}
           </p>
           <Link
             href="/contact"
             className="inline-flex items-center mt-5 text-white justify-center gap-3 rounded-full border border-white/30 px-6 py-3 text-sm font-semibold transition-colors hover:bg-white hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            Get a Free Quote
-            <BsArrowRight aria-hidden="true" />
+            {t.quoteButton}
+            <BsArrowRight aria-hidden="true" className="rtl:rotate-180" />
           </Link>
         </div>
       </div>
@@ -158,23 +205,25 @@ const Sidebar = ({
 
 /* ---------- Page ---------- */
 
-const BackLink = () => (
+const BackLink = ({ lang }: { lang: Lang }) => (
   <div className="mt-8">
     <Link
       href="/blog"
-      className="group inline-flex items-center gap-2 rounded-full bg-slate-800 py-3 pl-5 pr-6 text-sm font-semibold text-white transition-colors hover:bg-[#0b3fc7]"
+      className="group inline-flex items-center gap-2 rounded-full bg-slate-800 py-3 ps-5 pe-6 text-sm font-semibold text-white transition-colors hover:bg-[#0b3fc7]"
     >
       <FiArrowLeft
         size={16}
-        className="transition-transform group-hover:-translate-x-1"
+        className="transition-transform group-hover:-translate-x-1 rtl:rotate-180 rtl:group-hover:translate-x-1"
       />
-      Back to all blogs
+      {UI[lang].back}
     </Link>
   </div>
 );
 
 const BlogDetails = () => {
   const lang = useLang();
+  const t = UI[lang];
+  const dir = lang === "ar" ? "rtl" : "ltr";
   const params = useParams<{ id: string }>();
   const id = typeof params?.id === "string" ? params.id : "";
 
@@ -192,7 +241,7 @@ const BlogDetails = () => {
 
   if (isLoading) {
     return (
-      <section className="bg-slate-50 py-16">
+      <section lang={lang} dir={dir} className="bg-slate-50 py-16">
         <div className="mx-auto max-w-screen-3xl animate-pulse px-5 lg:px-10 2xl:px-25">
           <div className="h-10 w-2/3 rounded bg-slate-200" />
           <div className="mt-10 aspect-video rounded-4xl bg-slate-200" />
@@ -203,16 +252,16 @@ const BlogDetails = () => {
 
   if (isError || !post) {
     return (
-      <section className="bg-slate-50 py-16">
+      <section lang={lang} dir={dir} className="bg-slate-50 py-16">
         <div className="mx-auto max-w-screen-3xl px-5 text-center lg:px-10 2xl:px-25">
           <h1 className="text-2xl font-extrabold text-[#0a1f5c]">
-            This insight could not be found
+            {t.notFound}
           </h1>
           <p className="mt-3 text-slate-600">
-            It may have been removed or is not published yet.
+            {t.notFoundDescription}
           </p>
           <div className="flex justify-center">
-            <BackLink />
+            <BackLink lang={lang} />
           </div>
         </div>
       </section>
@@ -238,7 +287,7 @@ const BlogDetails = () => {
   );
 
   return (
-    <section className="relative overflow-hidden bg-slate-50 pb-16 pt-10 sm:pb-24 sm:pt-14">
+    <section lang={lang} dir={dir} className="relative overflow-hidden bg-slate-50 pb-16 pt-10 sm:pb-24 sm:pt-14">
       {/* soft background glow */}
       <div
         aria-hidden
@@ -255,7 +304,7 @@ const BlogDetails = () => {
           <div>
             <p className="flex items-center gap-3 text-sm font-semibold text-slate-900">
               <span className="h-0.5 w-10 rounded-full bg-red-500" />
-              {category || "Keep In Touch"}
+              {category || t.keepInTouch}
             </p>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#0a1f5c] sm:text-4xl lg:text-5xl">
               {title}
@@ -356,8 +405,8 @@ const BlogDetails = () => {
             {/* Tags */}
             {tags.length > 0 && (
               <div className="mt-10 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-8">
-                <span className="mr-2 text-sm font-semibold text-slate-900">
-                  Tags:
+                <span className="me-2 text-sm font-semibold text-slate-900">
+                  {t.tags}
                 </span>
                 {tags.map((t) => (
                   <span
@@ -378,7 +427,7 @@ const BlogDetails = () => {
                 </span>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
-                    Written by
+                    {t.writtenBy}
                   </p>
                   <p className="mt-1 text-lg font-bold text-slate-900">
                     {author}
@@ -392,14 +441,34 @@ const BlogDetails = () => {
               </div>
             )}
 
-            <BackLink />
+            <BackLink lang={lang} />
           </article>
 
           {/* Sidebar */}
-          <Sidebar currentId={post._id} recent={recent?.items ?? []} />
+          <Sidebar currentId={post._id} recent={recent?.items ?? []} lang={lang} />
         </div>
       </div>
     </section>
+  );
+};
+
+// Reused by the server page so metadata can remain exported there.
+export const BlogDetailsBanner = () => {
+  const lang = useLang();
+  const t = UI[lang];
+
+  return (
+    <BreadcrumbBanner
+      eyebrow={t.bannerEyebrow}
+      title={t.bannerTitle}
+      accent={t.bannerAccent}
+      breadcrumb={[
+        { label: t.home, href: "/" },
+        { label: t.insights, href: "/blog" },
+        { label: t.articleDetails },
+      ]}
+      image="/img/breadcrumb/1.png"
+    />
   );
 };
 

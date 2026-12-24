@@ -1,5 +1,9 @@
 "use client";
 
+import { useGetGalleryQuery } from "@/store/galleryApi";
+import type { Localized } from "@/store/bannerApi";
+import { useLang } from "@/store/useLang";
+
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -9,106 +13,21 @@ import {
   FiX,
 } from "react-icons/fi";
 
-/* ---------- Data (PLACEHOLDERS: replace with your real images) ---------- */
-
+/* The masonry ratios are presentation only, not database content. */
 type Item = {
-  id: number;
+  id: string;
   title: string;
   category: string;
+  categoryKey: string;
   src: string;
-  ratio: string; // gives the masonry its mixed heights
+  ratio: string;
 };
-
-const ITEMS: Item[] = [
-  {
-    id: 1,
-    title: "Solid operable partition",
-    category: "Offices",
-    src: "/img/gallery/1.webp",
-    ratio: "aspect-4/5",
-  },
-  {
-    id: 2,
-    title: "Acoustic sliding wall",
-    category: "Hotels",
-    src: "/img/gallery/2.webp",
-    ratio: "aspect-square",
-  },
-  {
-    id: 3,
-    title: "Conference room divider",
-    category: "Offices",
-    src: "/img/gallery/3.webp",
-    ratio: "aspect-4/3",
-  },
-  {
-    id: 4,
-    title: "Banquet hall partition",
-    category: "Halls",
-    src: "/img/gallery/4.webp",
-    ratio: "aspect-3/4",
-  },
-  {
-    id: 5,
-    title: "Glass operable wall",
-    category: "Offices",
-    src: "/img/gallery/5.webp",
-    ratio: "aspect-4/3",
-  },
-  {
-    id: 6,
-    title: "Ballroom walls",
-    category: "Hotels",
-    src: "/img/gallery/6.webp",
-    ratio: "aspect-4/5",
-  },
-  {
-    id: 7,
-    title: "Classroom divider",
-    category: "Schools",
-    src: "/img/gallery/7.webp",
-    ratio: "aspect-square",
-  },
-  {
-    id: 8,
-    title: "Exhibition hall walls",
-    category: "Halls",
-    src: "/img/gallery/8.webp",
-    ratio: "aspect-4/3",
-  },
-  {
-    id: 9,
-    title: "Training room partition",
-    category: "Schools",
-    src: "/img/gallery/9.webp",
-    ratio: "aspect-3/4",
-  },
-  {
-    id: 10,
-    title: "Meeting room wall",
-    category: "Offices",
-    src: "/img/gallery/10.webp",
-    ratio: "aspect-4/3",
-  },
-  {
-    id: 11,
-    title: "Hotel function room",
-    category: "Hotels",
-    src: "/img/gallery/11.webp",
-    ratio: "aspect-4/5",
-  },
-  {
-    id: 12,
-    title: "Community hall divider",
-    category: "Halls",
-    src: "/img/gallery/12.webp",
-    ratio: "aspect-square",
-  },
-];
-
-const CATEGORIES = [
-  "All",
-  ...Array.from(new Set(ITEMS.map((i) => i.category))),
+const RATIOS = [
+  "aspect-4/5",
+  "aspect-square",
+  "aspect-4/3",
+  "aspect-3/4",
+  "aspect-4/3",
 ];
 
 /* ---------- Lightbox ---------- */
@@ -142,10 +61,11 @@ const Lightbox = ({
       if (e.key === "ArrowRight") next();
     };
     window.addEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
+      document.body.style.overflow = previousOverflow;
     };
   }, [onClose, prev, next]);
 
@@ -204,6 +124,7 @@ const Lightbox = ({
           <Image
             key={item.src}
             src={item.src}
+            unoptimized
             alt={item.title}
             fill
             priority
@@ -228,15 +149,40 @@ const Lightbox = ({
 /* ---------- Page ---------- */
 
 const Gallery = () => {
-  const [category, setCategory] = useState("All");
-  const [active, setActive] = useState<number | null>(null);
-
+  const lang = useLang();
+  const { data, isLoading, isError } = useGetGalleryQuery();
+  const tr = (value?: Localized) =>
+    value?.[lang] || value?.en || value?.ar || "";
+  const items: Item[] = (data ?? [])
+    .filter((item) => Boolean(item.image?.url))
+    .map((item, i) => ({
+      id: item._id,
+      title: tr(item.title),
+      category: tr(item.category),
+      categoryKey: item.category.en || item.category.ar,
+      src: item.image.url,
+      ratio: RATIOS[i % RATIOS.length],
+    }));
+  const categories = Array.from(
+    new Map(items.map((item) => [item.categoryKey, item.category])).entries(),
+  );
+  const [selectedCategory, setCategory] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const category = categories.some(([key]) => key === selectedCategory)
+    ? selectedCategory
+    : null;
   const visible =
-    category === "All" ? ITEMS : ITEMS.filter((i) => i.category === category);
-
-  const pick = (c: string) => {
-    setCategory(c);
-    setActive(null);
+    category === null
+      ? items
+      : items.filter((item) => item.categoryKey === category);
+  const active = visible.findIndex((item) => item.id === activeId);
+  const tabs: { key: string | null; label: string }[] = [
+    { key: null, label: lang === "ar" ? "الكل" : "All" },
+    ...categories.map(([key, label]) => ({ key, label })),
+  ];
+  const pick = (key: string | null) => {
+    setCategory(key);
+    setActiveId(null);
   };
 
   return (
@@ -264,8 +210,9 @@ const Gallery = () => {
               A closer look at our finished work
             </h2>
             <p className="mt-3 text-sm text-slate-500">
-              Browse photos from recent installations across offices, hotels,
-              halls and schools.
+              {lang === "ar"
+                ? "تصفح صور مشاريعنا وتركيباتنا."
+                : "Browse photos from our installations."}
             </p>
           </div>
         </div>
@@ -276,36 +223,55 @@ const Gallery = () => {
           aria-label="Gallery categories"
           className="mt-10 flex flex-wrap justify-start gap-2"
         >
-          {CATEGORIES.map((c) => (
+          {tabs.map(({ key, label }) => (
             <button
-              key={c}
+              key={key === null ? "all-tab" : `category-${key}`}
               role="tab"
               type="button"
-              aria-selected={c === category}
-              onClick={() => pick(c)}
+              aria-selected={key === category}
+              onClick={() => pick(key)}
               className={`rounded-full border px-5 py-2.5 text-sm font-semibold transition-colors ${
-                c === category
+                key === category
                   ? "border-[#1a2d5e] bg-[#1a2d5e] text-white shadow-lg shadow-blue-900/20"
                   : "border-slate-200 bg-white text-slate-600 hover:border-red-500 hover:text-red-500"
               }`}
             >
-              {c}
+              {label}
             </button>
           ))}
         </div>
 
+        {!visible.length && (
+          <p
+            role={isError ? "alert" : "status"}
+            className="py-6 text-center text-sm text-slate-500"
+          >
+            {isLoading
+              ? lang === "ar"
+                ? "جارٍ التحميل…"
+                : "Loading gallery…"
+              : isError
+                ? lang === "ar"
+                  ? "تعذر تحميل المحتوى."
+                  : "Unable to load gallery."
+                : lang === "ar"
+                  ? "لا توجد بيانات متاحة."
+                  : "No gallery images available."}
+          </p>
+        )}
         {/* Masonry grid */}
         <div className="mt-12 columns-1 gap-4 sm:columns-2 sm:gap-5 lg:columns-3 xl:columns-4">
-          {visible.map((item, i) => (
+          {visible.map((item) => (
             <button
               key={item.id}
               type="button"
               aria-label={`Open ${item.title}`}
-              onClick={() => setActive(i)}
+              onClick={() => setActiveId(item.id)}
               className={`group relative mb-4 block w-full break-inside-avoid overflow-hidden rounded-3xl bg-slate-200 shadow-sm outline-none transition duration-500 hover:-translate-y-1 hover:shadow-2xl hover:shadow-blue-900/20 focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 sm:mb-5 ${item.ratio}`}
             >
               <Image
                 src={item.src}
+                unoptimized
                 alt={item.title}
                 fill
                 sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
@@ -332,12 +298,12 @@ const Gallery = () => {
         </div>
       </div>
 
-      {active !== null && (
+      {active >= 0 && (
         <Lightbox
           items={visible}
           index={active}
-          onClose={() => setActive(null)}
-          onChange={setActive}
+          onClose={() => setActiveId(null)}
+          onChange={(next) => setActiveId(visible[next]?.id ?? null)}
         />
       )}
     </section>

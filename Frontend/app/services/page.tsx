@@ -1,5 +1,5 @@
 import { Metadata } from "next";
-import BreadcrumbBanner from "../components/BreadcrumbBanner";
+import ServicesBreadcrumb from "./components/ServicesBreadcrumb";
 import Services from "./components/Services";
 import Banner from "../pages/Banner";
 
@@ -18,13 +18,7 @@ export const metadata: Metadata = {
 const ServicesPage = () => {
   return (
     <main>
-      <BreadcrumbBanner
-        eyebrow="ALTHARWANEYA INTERIOR SOLUTIONS"
-        title="Solutions for every "
-        accent="corner"
-        breadcrumb={[{ label: "Home", href: "/" }, { label: "Our Services" }]}
-        image="/img/breadcrumb/1.png"
-      />
+      <ServicesBreadcrumb />
       <Services />
       <Banner />
     </main>

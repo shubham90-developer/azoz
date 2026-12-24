@@ -42,6 +42,7 @@ import { workProcessApi } from './workProcessApi'
 import { homeFaqApi } from './homeFaqApi'
 import { insightsApi } from './insightsApi'
 import { projectsApi } from './projectsApi'
+import { contactPageApi } from './contactPageApi'
 
 export const store = configureStore({
   reducer: {
@@ -91,6 +92,7 @@ export const store = configureStore({
     [siteSettingsApi.reducerPath]: siteSettingsApi.reducer,
     [trustedClientsApi.reducerPath]: trustedClientsApi.reducer,
     [homeAboutApi.reducerPath]: homeAboutApi.reducer,
+    [contactPageApi.reducerPath]: contactPageApi.reducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({ serializableCheck: false }).concat(
@@ -133,6 +135,7 @@ export const store = configureStore({
       siteSettingsApi.middleware,
       trustedClientsApi.middleware,
       homeAboutApi.middleware,
+      contactPageApi.middleware,
     ),
 })
 

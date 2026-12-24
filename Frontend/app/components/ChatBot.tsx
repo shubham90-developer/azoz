@@ -4,46 +4,45 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { FiX } from "react-icons/fi";
+import { useGetHomeFaqQuery, type Localized } from "@/store/homeFaqApi";
+import { useLang } from "@/store/useLang";
 
 /* ---------- Config ---------- */
 
 const BOT_IMG = "/img/2.png";
-const BOT_NAME = "Chat Support";
-const HINT = "Hi! Need help? Chat with us";
-const WELCOME = "Hello! How can we help you? Please choose a question below.";
 const QUOTE_HREF = "/contact";
-
-/* ---------- Static Q&A (baad mein DB se aayega) ---------- */
-
-export type Faq = {
-  id: number;
-  question: string;
-  answer: string;
+const COPY = {
+  en: {
+    name: "Chat Support",
+    hint: "Hi! Need help? Chat with us",
+    chat: "Chat with us",
+    welcome: "Hello! How can we help you? Please choose a question below.",
+    typing: "Typing...",
+    quote: "Get a free quote",
+    loading: "Loading FAQs...",
+    error: "Unable to load FAQs.",
+    retry: "Retry",
+    empty: "No FAQs available.",
+    open: "Open chat",
+    close: "Close chat",
+  },
+  ar: {
+    name: "دعم المحادثة",
+    hint: "مرحباً! هل تحتاج إلى مساعدة؟ تحدث معنا",
+    chat: "تحدث معنا",
+    welcome: "مرحباً! كيف يمكننا مساعدتك؟ اختر سؤالاً أدناه.",
+    typing: "جارٍ الكتابة...",
+    quote: "احصل على عرض سعر مجاني",
+    loading: "جارٍ تحميل الأسئلة الشائعة...",
+    error: "تعذر تحميل الأسئلة الشائعة.",
+    retry: "إعادة المحاولة",
+    empty: "لا توجد أسئلة شائعة متاحة.",
+    open: "فتح المحادثة",
+    close: "إغلاق المحادثة",
+  },
 };
 
-// PLACEHOLDER answers: apni real details se replace karein
-const STATIC_FAQS: Faq[] = [
-  {
-    id: 1,
-    question: "What services do you offer?",
-    answer: "Please contact our team to know about all our services.",
-  },
-  {
-    id: 2,
-    question: "How can I get a quote?",
-    answer: "Click “Get a free quote” below and share your requirement.",
-  },
-  {
-    id: 3,
-    question: "How can I contact you?",
-    answer: "You can call us or message us on WhatsApp at +91 85510 29898.",
-  },
-  {
-    id: 4,
-    question: "What are your working hours?",
-    answer: "Please call or WhatsApp us to confirm our working hours.",
-  },
-];
+export type Faq = { id: string; question: Localized; answer: Localized };
 
 /* ---------- Radar rings ---------- */
 
@@ -62,30 +61,32 @@ const Radar = ({ color }: { color: string }) => (
 
 /* ---------- ChatBot ---------- */
 
-type Message = { id: number; from: "bot" | "user"; text: string };
+type Message = { id: number; from: "bot" | "user"; text: Localized };
 
 const ChatBot = () => {
   const [open, setOpen] = useState(false);
   const [hint, setHint] = useState(false);
   const [typing, setTyping] = useState(false);
+  const lang = useLang();
+  const t = COPY[lang];
+  const { data, isLoading, isFetching, isError, refetch } = useGetHomeFaqQuery(
+    undefined,
+    {
+      skip: !open,
+      refetchOnMountOrArgChange: true,
+    },
+  );
+  const faqs: Faq[] = (data?.categories ?? []).flatMap((category) =>
+    category.questions.map((faq) => ({
+      id: `${category._id}-${faq._id}`,
+      question: faq.question,
+      answer: faq.answer,
+    })),
+  );
   const [messages, setMessages] = useState<Message[]>([
-    { id: 0, from: "bot", text: WELCOME },
+    { id: 0, from: "bot", text: { en: COPY.en.welcome, ar: COPY.ar.welcome } },
   ]);
-
-  // DB ready hone par: const [faqs, setFaqs] = useState<Faq[]>([]);
-  const [faqs] = useState<Faq[]>(STATIC_FAQS);
-
-  /* DB wala code (API ready hone par uncomment karein):
-  useEffect(() => {
-    fetch("/api/faqs")
-      .then((res) => {
-        if (!res.ok) throw new Error("Failed to load FAQs");
-        return res.json();
-      })
-      .then((data: Faq[]) => setFaqs(data))
-      .catch(() => setFaqs(STATIC_FAQS));
-  }, []);
-  */
+  const tr = (value: Localized) => value[lang] || value.en || value.ar || "";
 
   const nextId = useRef(1);
   const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -151,7 +152,7 @@ const ChatBot = () => {
       {/* ---------- Radar image button ---------- */}
       <button
         type="button"
-        aria-label="Open chat"
+        aria-label={t.open}
         aria-expanded={open}
         onClick={() => {
           setOpen(true);
@@ -168,7 +169,7 @@ const ChatBot = () => {
             hint ? "translate-x-0 opacity-100" : "-translate-x-2 opacity-0"
           }`}
         >
-          {hint ? HINT : "Chat with us"}
+          {hint ? t.hint : t.chat}
         </span>
 
         <Radar color="rgba(214,194,153,0.8)" />
@@ -188,7 +189,8 @@ const ChatBot = () => {
       {open && (
         <div
           role="dialog"
-          aria-label={BOT_NAME}
+          aria-label={t.name}
+          dir={lang === "ar" ? "rtl" : "ltr"}
           className="absolute bottom-0 right-0 flex h-120 max-h-[calc(100dvh-3rem)] w-[calc(100vw-2.5rem)] max-w-90 flex-col overflow-hidden rounded-2xl border border-black/5 bg-white shadow-2xl"
         >
           {/* Header */}
@@ -202,11 +204,11 @@ const ChatBot = () => {
                 className="object-contain p-0.5"
               />
             </span>
-            <p className="flex-1 text-sm font-semibold">{BOT_NAME}</p>
+            <p className="flex-1 text-sm font-semibold">{t.name}</p>
             <button
               type="button"
               autoFocus
-              aria-label="Close chat"
+              aria-label={t.close}
               onClick={() => setOpen(false)}
               className="grid h-9 w-9 cursor-pointer place-items-center rounded-full hover:bg-white/10"
             >
@@ -223,24 +225,41 @@ const ChatBot = () => {
             {messages.map((m) => (
               <p
                 key={m.id}
-                className={`max-w-[85%] rounded-2xl px-4 py-2 text-sm leading-relaxed ${
+                className={`max-w-[85%] rounded-2xl px-4 py-2 whitespace-pre-line text-sm leading-relaxed ${
                   m.from === "user"
                     ? "self-end rounded-br-sm bg-[#334a6b] text-white"
                     : "self-start rounded-bl-sm bg-white text-[#101b2d] shadow-sm"
                 }`}
               >
-                {m.text}
+                {tr(m.text)}
               </p>
             ))}
             {typing && (
               <p className="self-start rounded-2xl bg-white px-4 py-2 text-sm text-gray-500 shadow-sm">
-                Typing...
+                {t.typing}
               </p>
             )}
           </div>
 
           {/* Questions */}
           <div className="border-t border-black/5 p-3">
+            {isLoading && <p className="text-sm text-slate-500">{t.loading}</p>}
+            {isError && (
+              <div className="flex items-center gap-2 text-sm text-red-600">
+                <span>{t.error}</span>
+                <button
+                  type="button"
+                  disabled={isFetching}
+                  onClick={() => void refetch()}
+                  className="underline"
+                >
+                  {t.retry}
+                </button>
+              </div>
+            )}
+            {!isLoading && !isError && !faqs.length && (
+              <p className="text-sm text-slate-500">{t.empty}</p>
+            )}
             <div className="flex max-h-32 flex-wrap gap-2 overflow-y-auto">
               {faqs.map((faq) => (
                 <button
@@ -248,9 +267,9 @@ const ChatBot = () => {
                   type="button"
                   disabled={typing}
                   onClick={() => ask(faq)}
-                  className="cursor-pointer rounded-full border border-[#d6c299] px-3 py-1.5 text-left text-xs font-medium text-[#101b2d] transition-colors hover:bg-[#d6c299]/30 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="cursor-pointer rounded-full border border-[#d6c299] px-3 py-1.5 text-start text-xs font-medium text-[#101b2d] transition-colors hover:bg-[#d6c299]/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {faq.question}
+                  {tr(faq.question)}
                 </button>
               ))}
             </div>
@@ -259,7 +278,7 @@ const ChatBot = () => {
               onClick={() => setOpen(false)}
               className="mt-3 block rounded-lg bg-slate-900 py-2 text-center text-sm font-semibold text-white hover:brightness-95"
             >
-              Get a free quote
+              {t.quote}
             </Link>
           </div>
         </div>

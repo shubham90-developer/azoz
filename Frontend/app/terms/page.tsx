@@ -1,29 +1,43 @@
-import { Metadata } from "next";
+"use client";
+
+import { useEffect, useState } from "react";
 import BreadcrumbBanner from "../components/BreadcrumbBanner";
 import TermsConditions from "./components/TermsConditions";
 
-export const metadata: Metadata = {
-  title: "Terms & Conditions | ALTHARWANEYA INTERIOR SOLUTIONS UAE",
-  description:
-    "Review the terms and conditions governing the use of the ALTHARWANEYA INTERIOR SOLUTIONS website, including website access, service information, intellectual property, and user responsibilities.",
-  openGraph: {
-    title: "Terms & Conditions | ALTHARWANEYA INTERIOR SOLUTIONS",
-    description:
-      "Read the terms and conditions for using the ALTHARWANEYA INTERIOR SOLUTIONS website and learn about our website policies, service information, and user responsibilities.",
-    type: "website",
-  },
-};
-
 const TermsConditionsPage = () => {
+  const [isArabic, setIsArabic] = useState(false);
+
+  useEffect(() => {
+    const updateLanguage = () => {
+      setIsArabic(document.documentElement.lang.toLowerCase().startsWith("ar"));
+    };
+
+    updateLanguage();
+
+    const observer = new MutationObserver(updateLanguage);
+
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["lang"],
+    });
+
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <main>
+    <main dir={isArabic ? "rtl" : "ltr"}>
       <BreadcrumbBanner
-        eyebrow="LEGAL INFORMATION"
-        title="Terms & "
-        accent="Conditions"
+        eyebrow={isArabic ? "المعلومات القانونية" : "LEGAL INFORMATION"}
+        title={isArabic ? "الشروط " : "Terms & "}
+        accent={isArabic ? "والأحكام" : "Conditions"}
         breadcrumb={[
-          { label: "Home", href: "/" },
-          { label: "Terms & Conditions" },
+          {
+            label: isArabic ? "الرئيسية" : "Home",
+            href: "/",
+          },
+          {
+            label: isArabic ? "الشروط والأحكام" : "Terms & Conditions",
+          },
         ]}
         image="/img/breadcrumb/1.png"
       />

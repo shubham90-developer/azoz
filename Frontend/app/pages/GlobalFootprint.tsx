@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import { useGetGlobalFootprintQuery } from "@/store/globalFootprintApi";
+import type { Localized } from "@/store/bannerApi";
+import { useLang } from "@/store/useLang";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   geoDistance,
@@ -20,6 +24,7 @@ import {
 } from "react-icons/bs";
 
 type Market = {
+  id: string;
   country: string;
   note: string; // short line in the list
   city: string;
@@ -30,22 +35,6 @@ type Market = {
   location: [number, number]; // [lat, lng]
   Icon: React.ElementType;
 };
-
-const markets: Market[] = [
-  {
-    country: "UAE",
-    note: "Headquarters",
-    city: "Al Khalidiyah, Abu Dhabi, UAE",
-    role: "AlTharwaneya Interior Solutions - Azoz Operable Wall UAE",
-    address:
-      "M-02 - Building #19 - opp. Khalifa Bin Shakhbout Street, Seashell Building - Al Khalidiyah - W9 - Abu Dhabi",
-    image: "/img/home-banner/5.png",
-    about:
-      "Our headquarters in Abu Dhabi, delivering operable walls, acoustic solutions and space management services across the UAE.",
-    location: [24.4686, 54.3517], // Al Khalidiyah, Abu Dhabi [lat, lng]
-    Icon: BsBank2,
-  },
-];
 
 /* ---------- map data (computed once) ---------- */
 const topo = worldData as any;
@@ -65,7 +54,7 @@ const centerOn = ([lat, lng]: [number, number]) => ({
 });
 
 /* Draggable, auto-rotating globe */
-const Globe = ({ active }: { active: number }) => {
+const Globe = ({ active, markets }: { active: number; markets: Market[] }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const markerRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -91,7 +80,7 @@ const Globe = ({ active }: { active: number }) => {
     const s = state.current;
     s.target = centerOn(markets[active].location);
     s.vel = { x: 0, y: 0 };
-  }, [active]);
+  }, [active, markets]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -252,7 +241,7 @@ const Globe = ({ active }: { active: number }) => {
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, []);
+  }, [markets]);
 
   /* ---------- drag to rotate ---------- */
   const degPerPx = () => {
@@ -342,7 +331,7 @@ const Globe = ({ active }: { active: number }) => {
         const on = i === active;
         return (
           <div
-            key={m.country}
+            key={m.id}
             ref={(el) => {
               markerRefs.current[i] = el;
             }}
@@ -366,10 +355,54 @@ const Globe = ({ active }: { active: number }) => {
 };
 
 const GlobalFootprint = () => {
-  const [active, setActive] = useState(0);
+  const lang = useLang();
+  const { data, isLoading, isError } = useGetGlobalFootprintQuery();
+  const markets = useMemo<Market[]>(() => {
+    const tr = (value?: Localized) =>
+      value?.[lang] || value?.en || value?.ar || "";
+    return (data ?? []).map((office) => ({
+      id: office._id,
+      country: tr(office.country),
+      note: tr(office.officeType),
+      city: tr(office.city),
+      role: tr(office.officeName),
+      address: tr(office.address),
+      image: office.image?.url || "",
+      about: tr(office.description),
+      location: [office.latitude, office.longitude],
+      Icon: BsBank2,
+    }));
+  }, [data, lang]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const active = Math.max(
+    0,
+    markets.findIndex((office) => office.id === activeId),
+  );
   const m = markets[active];
+  if (!m) {
+    return (
+      <section className="mx-auto max-w-screen-2xl px-4 py-12">
+        <p
+          role={isError ? "alert" : "status"}
+          className="py-6 text-center text-sm text-slate-500"
+        >
+          {isLoading
+            ? lang === "ar"
+              ? "جارٍ التحميل…"
+              : "Loading locations…"
+            : isError
+              ? lang === "ar"
+                ? "تعذر تحميل المحتوى."
+                : "Unable to load locations."
+              : lang === "ar"
+                ? "لا توجد بيانات متاحة."
+                : "No office locations available."}
+        </p>
+      </section>
+    );
+  }
   const directionsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    m.address,
+    m.address || m.location.join(","),
   )}`;
 
   return (
@@ -382,23 +415,23 @@ const GlobalFootprint = () => {
             Global Footprint
           </p>
           <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#0a1f5c] sm:text-3xl">
-            Find Us in the Heart of Abu Dhabi
+            {lang === "ar" ? "تعرّف على مواقعنا" : "Find Our Offices"}
           </h2>
 
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-500">
-            From our Al Khalidiyah headquarters, we bring the same focus on
-            quality, compliance and reliable service to every project across the
-            UAE.
+            {lang === "ar"
+              ? "استكشف مواقعنا وتفاصيل مكاتبنا."
+              : "Explore our locations and office details."}
           </p>
 
           <ul className="mt-8 space-y-2">
-            {markets.map(({ country, note, Icon }, i) => {
+            {markets.map(({ id, country, note, Icon }, i) => {
               const on = i === active;
               return (
-                <li key={country}>
+                <li key={id}>
                   <button
                     type="button"
-                    onClick={() => setActive(i)}
+                    onClick={() => setActiveId(id)}
                     aria-pressed={on}
                     className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 ${
                       on
@@ -450,7 +483,7 @@ const GlobalFootprint = () => {
         </div>
 
         {/* Middle: draggable globe */}
-        <Globe active={active} />
+        <Globe active={active} markets={markets} />
 
         {/* Right: selected market details */}
         <aside className="mx-auto w-full max-w-md rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_20px_50px_-20px_rgba(10,31,92,0.3)] lg:max-w-none">
@@ -473,13 +506,15 @@ const GlobalFootprint = () => {
             </p>
           </div>
 
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={m.image}
-            alt={`${m.country} office`}
-            loading="lazy"
-            className="mt-4 aspect-video w-full rounded-xl object-cover"
-          />
+          {m.image && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={m.image}
+              alt={`${m.country} office`}
+              loading="lazy"
+              className="mt-4 aspect-video w-full rounded-xl object-cover"
+            />
+          )}
 
           <address className="mt-3 text-sm not-italic leading-relaxed text-slate-600">
             {m.address}

@@ -1,5 +1,5 @@
 import { Metadata } from "next";
-import BreadcrumbBanner from "../components/BreadcrumbBanner";
+import ContactBanner from "./components/ContactBanner";
 import Contact from "./components/Contact";
 
 export const metadata: Metadata = {
@@ -17,14 +17,7 @@ export const metadata: Metadata = {
 const ContactPage = () => {
   return (
     <main>
-      <BreadcrumbBanner
-        eyebrow="GET IN TOUCH"
-        title="Let's Discuss Your "
-        accent="Next Project"
-        breadcrumb={[{ label: "Home", href: "/" }, { label: "Contact Us" }]}
-        image="/img/breadcrumb/1.png"
-      />
-
+      <ContactBanner />
       <Contact />
     </main>
   );

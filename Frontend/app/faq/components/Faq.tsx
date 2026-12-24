@@ -5,10 +5,17 @@ import { LuArrowUpRight, LuChevronDown, LuPhone } from "react-icons/lu";
 import { useGetHomeFaqQuery } from "@/store/homeFaqApi";
 import BreadcrumbBanner from "@/app/components/BreadcrumbBanner";
 import { useLang } from "@/store/useLang";
+import { useSite, telHref } from "@/store/settingApi";
 
 const Faq = () => {
-  const lang = useLang();
+  const { site, lang } = useSite();
   const isArabic = lang === "ar";
+
+  // Use the primary phone saved in General Settings, falling back to the
+  // alternate phone. Never render an empty or hardcoded telephone link.
+  const callHref = [site?.phone, site?.alternatePhone]
+    .map((phone) => telHref(phone ?? ""))
+    .find((href) => /^tel:\+?\d{3,15}$/.test(href));
 
   const [activeCategory, setActiveCategory] = useState<string>("all");
 
@@ -92,13 +99,15 @@ const Faq = () => {
                 <LuArrowUpRight className="h-4 w-4 transition-transform group-hover:rotate-45" />
               </a>
 
-              <a
-                href="tel:+97125175127"
-                className="inline-flex h-11 items-center gap-2 rounded-full border border-white/20 px-5 text-sm font-semibold transition hover:bg-white/10"
-              >
-                <LuPhone className="h-4 w-4" />
-                {t.call}
-              </a>
+              {callHref && (
+                <a
+                  href={callHref}
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-white/20 px-5 text-sm font-semibold transition hover:bg-white/10"
+                >
+                  <LuPhone className="h-4 w-4" />
+                  {t.call}
+                </a>
+              )}
             </div>
           </div>
         </div>
