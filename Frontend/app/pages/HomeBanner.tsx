@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FiArrowRight, FiShield } from "react-icons/fi";
@@ -10,7 +9,6 @@ import { useLang } from "@/store/useLang";
 
 const AUTOPLAY_MS = 6000;
 const STRIP_REM = 7; // width of a collapsed side strip on desktop (rem)
-const FALLBACK_IMAGE = "/img/home-banner/2.webp";
 
 type Slide = {
   id: string; // unique key for React
@@ -22,15 +20,15 @@ type Slide = {
   cta: { text: string; href: string };
   note: string;
   stats: { value: string; label: string }[];
-  image: string;
-  /** object-position so the people stay in frame when the photo is cropped */
+  video?: string;
+  /** object-position so the subject stays in frame when the video is cropped */
   position: string;
 };
 
 // The site switches language without changing the URL, so a leading /ar is removed
 const cleanHref = (href: string) => href.replace(/^\/ar(?=\/|$)/, "") || "/";
 
-// Picks the banner text and image for the visitor's language
+// Picks the banner text and video for the visitor's language
 const toSlide = (b: Banner, lang: Lang): Slide => {
   const other: Lang = lang === "en" ? "ar" : "en";
 
@@ -47,9 +45,8 @@ const toSlide = (b: Banner, lang: Lang): Slide => {
     cta: { text: b.cta.label[lang], href: cleanHref(b.cta.href[lang]) },
     note: b.sideNote[lang],
     stats: b.stats.map((s) => ({ value: s.value[lang], label: s.label[lang] })),
-    // use the other language's image if this one has none yet
-    image:
-      b.bgImages[lang][0]?.url ?? b.bgImages[other][0]?.url ?? FALLBACK_IMAGE,
+    // use the other language's video if this one has none yet
+    video: b.bgVideos?.[lang]?.[0]?.url ?? b.bgVideos?.[other]?.[0]?.url,
     position: "60% center",
   };
 };
@@ -161,19 +158,19 @@ const BannerSlider = ({
                 : "pointer-events-none invisible z-0 opacity-0 lg:pointer-events-auto lg:visible lg:flex-[0_0_7rem] lg:opacity-100"
             }`}
           >
-            {/* Photo: bottom half on mobile/tablet (fades into the sky), full-bleed on desktop */}
+            {/* Video: bottom half on mobile/tablet (fades into the sky), full-bleed on desktop */}
             <div className="absolute inset-x-0 bottom-0 h-[50%] mask-[linear-gradient(to_bottom,transparent,black_24%)] sm:h-[52%] lg:inset-0 lg:h-full lg:mask-none">
-              <Image
-                src={slide.image}
-                alt=""
-                fill
-                priority={i === 0}
-                sizes="100vw"
-                style={{ objectPosition: slide.position }}
-                className={`object-cover transition-transform duration-1400 ease-out motion-reduce:transition-none ${
-                  isActive ? "scale-100" : "scale-110"
-                }`}
-              />
+              {slide.video && (
+                <video
+                  src={slide.video}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  style={{ objectPosition: slide.position }}
+                  className="h-full w-full object-cover"
+                />
+              )}
             </div>
 
             {/* Dark readability overlay: desktop only */}
